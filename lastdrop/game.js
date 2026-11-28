@@ -591,7 +591,7 @@ function makeBuilding(o){
   const zA = sz + STAIR.lane * 1.5, zB = sz + STAIR.lane * 0.5;   // 올라가는 줄 A(앞) · 내려오는 줄 B(뒤) 가운데
   const top = F(nf), par = o.parapet || 0;
   const bld = { doorX:o.rooms ? sx + 3.0 : x, x, z, w, d, base:g, H:top - g, nf, g, F, roofUp:!!o.roofUp, flights, nodes:[], rooms:[], stair:flights ? { x0:sx, x1:sx + SW, z0:sz, z1:HZ } : null,
-                ix0, ix1, iz0, iz1, top, mansion:!!o.rooms };
+                ix0, ix1, iz0, iz1, top, mansion:!!o.rooms, kind:o.kind };
   const N = (px, py, pz, kind, fl) => { bld.nodes.push({ x:px, y:py, z:pz, kind, fl, e:[] }); return bld.nodes.length - 1; };
   const E = (a, b) => { bld.nodes[a].e.push(b); bld.nodes[b].e.push(a); };
   // ── 바닥 · 층 슬래브 (계단이 올라오는 층은 계단 구멍을 비운다) ──
@@ -1276,8 +1276,26 @@ function buildMountain(){
     if (vil.some(v => Math.hypot(v.x - x, v.z - z) < 120)) continue;
     if (tryPlace(house(x, z, 9 + Math.round(R(i, 27, 810) * 5), 8 + Math.round(R(i, 28, 810) * 4), R(i, 29, 810) < 0.4 ? 2 : 1, i))) gotI++;
   }
+  // 빈 땅 외딴집·헛간 20~30 (lastdrop-10b) — 마을 밖, 둘레 건물에서 가장 먼 자리부터. 길이 없어도 된다
+  const wantE = 20 + ((R(3, 40, 813) * 11) | 0), empt = [];
+  for (let gx = -HALF * 0.8; gx <= HALF * 0.8; gx += 60) for (let gz = -HALF * 0.8; gz <= HALF * 0.8; gz += 60){
+    const x = gx + (R(gx, gz, 814) - 0.5) * 40, z = gz + (R(gz, gx, 814) - 0.5) * 40;
+    if (inMtn(x, z, 0.8) || riverDist(x, z) < 90 || heightAt(x, z) < WATER_Y + 2.5 || vil.some(v => Math.hypot(v.x - x, v.z - z) < 200)) continue;
+    let nd = 1e9; for (const p of plans) nd = Math.min(nd, Math.hypot(p.x - x, p.z - z));
+    if (nd > 150) empt.push({ x, z, nd });
+  }
+  empt.sort((a, b) => b.nd - a.nd);
+  let gotE = 0, gotEB = 0; const took = [];
+  for (let i = 0; i < empt.length && gotE < wantE; i++){
+    const c = empt[i];
+    if (took.some(t => Math.hypot(t.x - c.x, t.z - c.z) < 180)) continue;
+    const barn = R(i, 41, 813) < 0.3;
+    const o = barn ? { x:Math.round(c.x), z:Math.round(c.z), w:16, d:12, nf:1, wall:0x8a3a2a, trim:0xe8e0cc, roofC:0x4a3a30, floorC:0x8a7a62, stairC:0x806c56, roofStyle:'tile', parapet:0.3, kind:'barn' }
+                   : house(c.x, c.z, 9 + Math.round(R(i, 42, 813) * 5), 8 + Math.round(R(i, 43, 813) * 4), R(i, 44, 813) < 0.35 ? 2 : 1, i + 50);
+    if (tryPlace(o)){ took.push(c); gotE++; if (barn) gotEB++; }
+  }
   for (const p of plans) makeBuilding(p);
-  Object.assign(MT_STAT, { mansions:gotM, villageHouses:gotH, barns:gotB, gas:gotG, cabins:gotC, towers:gotT, lone:gotI, bridges:BRIDGES.length, rivers:RIVERS.length });
+  Object.assign(MT_STAT, { mansions:gotM, villageHouses:gotH, barns:gotB, gas:gotG, cabins:gotC, towers:gotT, lone:gotI, emptyLone:gotE, emptyBarns:gotEB, bridges:BRIDGES.length, rivers:RIVERS.length });
   // 전봇대 — 포장도로 (다리·경사로 빼고)
   ROADS.forEach((sg) => {
     if (!sg.paved || sg.bridge || sg.ramp) return;
@@ -1337,6 +1355,57 @@ const LOOT_SPARE = 400;                    // 버린 물건·봇 상자가 들�
 const loots = [];
 let lootMesh = null;
 const _m4 = new THREE.Matrix4(), _q0 = new THREE.Quaternion(), _s0 = new THREE.Vector3(1,1,1);
+// 산지 바깥 전리품 보충 (lastdrop-10b) — 길가·다리 입구·산길·감시탑/산장 둘레 무더기 2~4개, 그다음 100m 칸 중 땅인데 0개인 칸마다 1~2개
+const LOOT_STAT = {};
+function mtLootSpots(spots){
+  const ok = (x, z) => Math.abs(x) < HALF - 20 && Math.abs(z) < HALF - 20 && heightAt(x, z) > MAP.water + 0.5 && !nearHouse(x, z, 0.8) && deckAt(x, z) === null && slopeAt(x, z) < SLIDE * 0.8;
+  let nPile = 0, nPileIt = 0, k = 0;
+  const pile = (cx, cz) => {                     // 무더기 — 반경 2.5m 안에 2~4개
+    k++; if (!ok(cx, cz)) return;
+    const n = 2 + ((rh(k, 60, SEED) * 3) | 0); let got = 0;
+    for (let i = 0, t = 0; i < n && t < 12; t++){
+      const a = rh(k * 16 + t, 61, SEED) * 6.283, r = 0.6 + rh(k * 16 + t, 62, SEED) * 1.9, x = cx + Math.cos(a)*r, z = cz + Math.sin(a)*r;
+      if (!ok(x, z)) continue;
+      spots.push([x, heightAt(x, z) + 0.35, z, 3, 0]); i++; got++;
+    }
+    if (got){ nPile++; nPileIt += got; }
+  };
+  const PILE = { road:0, bridge:0, trail:0, bld:0 };
+  for (const sg of ROADS){                       // 길가 180m · 산길 110m 마다 (다리·경사로 위는 빼고)
+    if (sg.bridge || sg.ramp) continue;
+    const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az), ux = (sg.bx - sg.ax)/L, uz = (sg.bz - sg.az)/L, step = sg.trail ? 110 : 180;
+    for (let t = step * 0.5, s = 1; t < L - 20; t += step, s = -s){
+      const n0 = nPile; pile(sg.ax + ux*t - uz*(sg.w/2 + 3.5)*s, sg.az + uz*t + ux*(sg.w/2 + 3.5)*s);
+      PILE[sg.trail ? 'trail' : 'road'] += nPile - n0;
+    }
+  }
+  for (const b of BRIDGES) for (const e of b.ends){   // 다리 입구 — 경사로 끝 양옆
+    const L = Math.hypot(e.x - e.dx, e.z - e.dz) || 1, ux = (e.x - e.dx)/L, uz = (e.z - e.dz)/L;
+    for (const s of [1, -1]){ const n0 = nPile; pile(e.x + ux*6 - uz*9*s, e.z + uz*6 + ux*9*s); PILE.bridge += nPile - n0; }
+  }
+  for (const h of houses){                       // 감시탑·산장·오두막 둘레 — 네 모서리 중 둘
+    if (h.kind !== 'tower' && h.kind !== 'lodge' && h.kind !== 'cabin') continue;
+    for (const [sx, sz] of [[1, 1], [-1, -1]]){ const n0 = nPile; pile(h.x + sx*(h.w/2 + 3), h.z + sz*(h.d/2 + 3)); PILE.bld += nPile - n0; }
+  }
+  // 100m 칸 — 땅인데 전리품이 하나도 없으면 1~2개
+  const C = 100, N = Math.ceil(HALF * 2 / C), cnt = new Uint16Array(N * N), cell = (x, z) => Math.floor((x + HALF) / C) * N + Math.floor((z + HALF) / C);
+  for (const p of spots) cnt[cell(p[0], p[2])]++;
+  let nFill = 0, nLandCell = 0, nEmpty = 0;
+  for (let gx = 0; gx < N; gx++) for (let gz = 0; gz < N; gz++){
+    const x0 = -HALF + gx * C, z0 = -HALF + gz * C, pts = [];
+    for (let t = 0; t < 16; t++){
+      const x = x0 + 8 + rh(gx * 64 + gz, 70 + t, SEED) * (C - 16), z = z0 + 8 + rh(gz * 64 + gx, 90 + t, SEED) * (C - 16);
+      if (ok(x, z)) pts.push([x, z]);
+    }
+    if (pts.length < 3) continue;                // 땅이 거의 없는 칸(바다·강·절벽)은 뺀다
+    nLandCell++;
+    if (cnt[gx * N + gz]) continue;
+    nEmpty++;
+    const n = rh(gx, gz, SEED + 71) < 0.5 ? 2 : 1;
+    for (let i = 0; i < n && i < pts.length; i++){ const [x, z] = pts[i * 5 % pts.length]; spots.push([x, heightAt(x, z) + 0.35, z, 3, 0]); nFill++; }
+  }
+  Object.assign(LOOT_STAT, { piles:nPile, pileItems:nPileIt, pileBy:PILE, landCells:nLandCell, emptyCells:nEmpty, fill:nFill });
+}
 function buildLoot(){
   // 건물 방마다, 층마다 깐다 (lastdrop-07). 3층·옥상은 좋은 물건이 더 잘 나온다 (q 2)
   const spots = [];                              // [x, y, z, q, 층]
@@ -1355,18 +1424,20 @@ function buildLoot(){
       }
     });
   }
-  const nOut = MAP.half ? Math.round(70 * (HALF / 500) ** 2 * 0.5) : 70;   // 산지 — 넓이 10배, 바깥 전리품은 5배 (나머지는 건물이 늘어난 만큼)
+  const MT = MAP_ID === 'mountain';
+  const nOut = MAP.half ? Math.round(70 * (HALF / 500) ** 2) : 70;   // 산지 — 넓이 10배면 바깥 전리품도 10배 (lastdrop-10b, 예전 ×0.5 뺌)
   for (let i=0;i<nOut;i++){
     const a = rh(i,31,SEED)*Math.PI*2, rr = Math.sqrt(rh(i,32,SEED))*HALF*0.85;
     const x = Math.cos(a)*rr, z = Math.sin(a)*rr;
     if (heightAt(x,z) < (hasWater() ? MAP.water + 0.5 : -3) || nearHouse(x, z, 0.5)) continue;
     spots.push([x, heightAt(x,z) + 0.35, z, 0, 0]);
   }
+  if (MT) mtLootSpots(spots);
   spots.forEach((p, i) => {
     const q = p[3], r = rh(i, 41, SEED);   // q2(3층·옥상) — 총이 더 잦고, 방어구·가방 단계가 높다
     const lv = (k) => Math.min(3, 1 + ((rh(i, k, SEED) * 3) | 0) + (q === 2 && rh(i, k + 50, SEED) < 0.6 ? 1 : 0));
     let it;
-    if (r < 0.34 || (q === 2 && r < 0.44)){
+    if (r < 0.34 || (q === 2 && r < 0.44) || (q === 3 && rh(i, 52, SEED) < 0.35)){   // q3 = 산지 빈 땅·무더기 — 총 비율 ~57%
       let gi = pickGun(rh(i,42,SEED));
       if (q === 2 && GUN_RANK[GUNS[gi].k] < 3) gi = pickGun(rh(i,48,SEED));   // 위층은 한 번 더 굴린다 — 소총·저격·SMG 쪽
       it = { kind:LOOT.GUN, gun:gi, ld:GUNS[gi].mag };
@@ -1665,6 +1736,7 @@ function fallStep(e, dt, ix, iz, mode){
   if (e.y <= g + 0.1){
     e.y = g; e.vy = 0; e.drop = 'ground'; unstick(e);
     e.landAt = elapsed;
+    if (MT_KIT && MAP_ID === 'mountain') startKit(e);
     return 'land';
   }
   return null;
@@ -1758,6 +1830,15 @@ function unstick(e){                             // 벽·바위 속에 내렸으
       const t = i * Math.PI/4, x = e.x + Math.sin(t)*r, z = e.z + Math.cos(t)*r, y = floorAt(x, z, e.y);
       if (!blocked(x, y, z, BODY_R)){ e.x = x; e.z = z; e.y = y; return; }
     }
+}
+// 산지 시작 장비 (lastdrop-10b) — 착지하면 권총(장전 15) + 9mm 15발. 맨손 시간을 줄인다. 정현이 빼라고 하면 false
+const MT_KIT = true;
+function startKit(e){
+  if (allGuns(e).length) return;
+  e.bag['9mm'] += 15;
+  addGun(e, { gi:GI.pistol, ld:GUNS[GI.pistol].mag });
+  e.kitT = elapsed;
+  if (e === me()){ feed('<i>시작 장비 — 권총 · 9mm 15발</i>'); hudGun(); }
 }
 function onLanded(){
   feed('<i>착지 — 총을 찾아라</i>');
@@ -2847,6 +2928,7 @@ function holdBest(b){                            // 탄이 있는 가장 좋은 
   b.sel = s; b.reload = 0; b.cd = Math.max(b.cd, 0.3);
   return h;
 }
+const kitOnly = (b) => b.kitT !== undefined && allGuns(b).every(h => GUNS[h.gi].k === 'pistol');   // 산지 시작 권총만 들고 있다
 function lootWant(b, it){                        // 이게 얼마나 필요한가 (0 = 필요 없다)
   const room = bagCap(b) - bagW(b), up = b.tier >= 4;   // 더 좋은 걸로 바꾸는 판단은 어려움 이상
   switch (it.kind){
@@ -2854,6 +2936,7 @@ function lootWant(b, it){                        // 이게 얼마나 필요한�
       const gs = allGuns(b);
       if (!gs.length) return 100;
       if (!gs.some(h => ammoOf(b, h) > 0)) return 80;
+      if (kitOnly(b) && GUN_RANK[GUNS[it.gun].k] > 1) return 70;   // 시작 권총뿐이면 난이도와 상관없이 더 좋은 총 (lastdrop-10b)
       if (up && GUN_RANK[GUNS[it.gun].k] > Math.max(...gs.map(h => GUN_RANK[GUNS[h.gi].k]))) return 60;
       return 0;
     }
@@ -3008,7 +3091,7 @@ function botStairWatch(b, dt){
 }
 let stairStuck = 0;
 function botLootPick(b){
-  const R = LOOT_R[b.tier], bare = !allGuns(b).length;
+  const R = LOOT_R[b.tier] * (MAP_ID === 'mountain' ? 1.5 : 1), bare = !allGuns(b).length;   // 산지는 1.5배 (lastdrop-10b)
   let best = -1, bs = 0;
   for (let i = 0; i < loots.length; i++){
     const l = loots[i];
@@ -3038,7 +3121,7 @@ function botLoot(b, dt){
     b.lootCD = 0.5;
     const i = botLootPick(b);
     if (i >= 0){ b.lootI = i; b.lootT = 0; b.pickT = 0; b.exH = null; b.lootPL = 1e9; }
-    else if (!b.armed && !b.exH){                // 맨손인데 근처에 없다 — 집을 뒤지러 간다
+    else if ((!b.armed || kitOnly(b)) && !b.exH){   // 맨손(또는 시작 권총뿐)인데 근처에 없다 — 집을 뒤지러 간다
       const h = nextHouse(b);
       if (h){ b.exH = h; b.lootT = 0; }
     }

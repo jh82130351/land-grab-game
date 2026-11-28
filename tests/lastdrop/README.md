@@ -54,3 +54,11 @@ URL 에 `?seed=1001` 을 붙이면 같은 섬이 다시 만들어진다. 모든 
 |---|---|---|
 | 전리품·줍기·핫바 · 충전 거리 · 수류탄 · 섬광 · 봇 섬광/투척 · 수영 중 | `python3 run.py 9461 $U throws.js '{"map":"meadow"}'` (desert · mountain) | 수류탄 4초 · 120/60/1.5/0 · 벽 뒤 0 · 섬광 0m 10초 1.0 · 5m 5초 0.5 · 벽 뒤 0 |
 | 실전 투척 (모든 봇 어려움) | `python3 run.py 9461 $U botmatch.js '{"map":"desert","tier":4}'` | `오류:0` · `투척.던짐 > 0` |
+
+## 산지 전리품 (lastdrop-10b)
+
+| 시험 | 명령 | 통과 기준 |
+|---|---|---|
+| 전리품 수 · 착지 200곳 가장 가까운 총 · 나 착지 30곳 첫 총 줍기 | `python3 run.py 9461 "$U?seed=1001" mtloot.js '{"map":"mountain","part":"gen"}'` | 1km²당 ≥ 200 · 중간값 ≤ 60m · 하위10 ≤ 130m |
+| 봇 15기 실제 낙하 → 첫 총 (시작 권총 빼고 주운 총) | `python3 run.py 9461 "$U?seed=1001" mtloot.js '{"map":"mountain","part":"bots"}'` | `못주움:0` · `오류:0` |
+| 시작 장비 — 착지 프레임 | `... mtloot.js '{"map":"mountain","part":"kit"}'` (초원 `"meadow"` 은 빈손) | 산지 `pistol장전15` · `9mm:15` |
