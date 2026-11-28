@@ -118,7 +118,7 @@ python3 run.py 9461 "$U?seed=1001" perf.js '{"map":"mountain"}'
 - `node --check tests/lastdrop/mtloot.js` 통과
 
 ## 새 커밋 해시
-- (커밋 뒤 적는다)
+- `a7f592c` — 코드·시험·문서
 
 ## 감독 확인 요청 사항 / 남은 이슈
 1. **[정현 확인] 시작 장비(5번)** — 지금 켜져 있다(`MT_KIT = true`). 싫으면 빼라고 하면 된다. 켜 두면 생기는 일:
