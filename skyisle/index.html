@@ -13,6 +13,7 @@
   #info{left:12px;top:12px;min-width:170px}
   #info b{font-size:18px;font-variant-numeric:tabular-nums}
   #map{position:fixed;right:12px;top:12px;width:160px;height:160px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
+  #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 60%,rgba(5,15,30,.38))}
   #msg{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:26px;font-weight:800;
     text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none;padding:0 16px}
   #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,18,30,.55);padding:16px;z-index:5}
@@ -39,6 +40,7 @@
   고리 <b id="ring">0</b> · 시간 <b id="time">0.0</b><br>
   최고 기록 <span id="best">-</span>
 </div>
+<div id="vig"></div>
 <canvas id="map" width="160" height="160"></canvas>
 <div id="msg"></div>
 <div id="touch">
@@ -58,6 +60,7 @@
       <tr><td>스페이스</td><td>부스터</td></tr>
       <tr><td>C</td><td>시점 바꾸기</td></tr>
       <tr><td>R</td><td>활주로에서 다시 시작</td></tr>
+      <tr><td>M</td><td>소리 끄기 / 켜기</td></tr>
     </table>
     <div style="font-size:13px;color:#c5d3e2;margin-bottom:12px">처음에는 W를 눌러 속도를 올린 뒤, 시속 150이 넘으면 ↑를 누르면 뜹니다.</div>
     <button id="go">이륙 준비</button>
@@ -129,20 +132,42 @@ function ground(x, z) {
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const SKY = 0x8fc7ee;
+const SKY = 0xbfe0f5;
 scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 900, 4600);
+scene.fog = new THREE.Fog(SKY, 1200, 5200);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 1, 8000);
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-scene.add(new THREE.HemisphereLight(0xdff0ff, 0x50623c, 1.9));
-const sun = new THREE.DirectionalLight(0xfff0d0, 1.8);
-sun.position.set(600, 900, 300);
-scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x5c6b45, 1.7));
+const SUN_DIR = new THREE.Vector3(.55, .62, .35).normalize();
+const sun = new THREE.DirectionalLight(0xffe9c2, 2.6);
+sun.castShadow = true;                               // 비행기 둘레만 그림자를 그린다
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 10, far: 2400 });
+sun.shadow.bias = -.0006; sun.shadow.normalBias = 1.5;
+scene.add(sun, sun.target);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(7000, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { sunDir: { value: SUN_DIR } },
+  vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `uniform vec3 sunDir; varying vec3 d;
+    void main(){
+      float h = max(d.y, 0.);
+      vec3 c = mix(vec3(.75,.88,.96), vec3(.18,.45,.82), pow(h, .55));
+      float s = max(dot(normalize(d), sunDir), 0.);
+      c += vec3(1.,.85,.55) * (pow(s, 900.) * 1.4 + pow(s, 12.) * .22);
+      gl_FragColor = vec4(c, 1.);
+    }`,
+}));
+scene.add(skyDome);
 
 const lambert = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
 
@@ -150,35 +175,71 @@ const lambert = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  const C = h => new THREE.Color(h), tmpC = C(0);
+  const sand = C(0xe9d9a0), grassA = C(0x3f8f3c), grassB = C(0x7db84e), dry = C(0xa9ad5a),
+        rock = C(0x83796f), snow = C(0xf6f9ff), ash = C(0x55433f), lava = C(0xff5a14);
+  const at = (i, j) => H[clamp(j, 0, SEG) * (SEG + 1) + clamp(i, 0, SEG)];
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), y = H[i];
+    const x = p.getX(i), z = p.getZ(i), y = H[i], gi = i % (SEG + 1), gj = Math.floor(i / (SEG + 1));
     p.setY(i, y);
-    const volcano = Math.hypot(x - 1500, z + 1400) < 430;
-    if (y < 5) c.set(0xe3d39a);
-    else if (volcano && y > 90) c.set(y > 260 && Math.hypot(x - 1500, z + 1400) < 80 ? 0xe2541f : 0x5b4a46);
-    else if (y > 270) c.set(0xf4f7fb);
-    else if (y > 140) c.set(0x87807a);
-    else c.set(noise(x / 90, z / 90) > .5 ? 0x4f9a45 : 0x62aa4d);
+    const slope = Math.hypot(at(gi + 1, gj) - at(gi - 1, gj), at(gi, gj + 1) - at(gi, gj - 1)) / (2 * CELL);
+    const n = noise(x / 90, z / 90), fine = noise(x / 31, z / 31);
+    c.copy(grassA).lerp(grassB, smooth(n * 1.6 - .3)).lerp(dry, smooth((noise(x / 260, z / 260) - .55) * 4));
+    c.lerp(rock, Math.max(smooth((slope - .55) * 2.5), smooth((y - 130 - n * 50) / 60)));
+    c.lerp(snow, smooth((y - 250 - fine * 60) / 45));
+    const vd = Math.hypot(x - 1500, z + 1400);
+    if (vd < 470 && y > 60) {
+      c.lerp(ash, smooth((y - 70) / 70) * smooth((470 - vd) / 90));
+      if (vd < 95) c.lerp(lava, smooth((95 - vd) / 40));
+    }
+    c.lerp(sand, 1 - smooth((y - 4) / 5));
+    c.multiplyScalar(.92 + fine * .16);
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  const land = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  land.receiveShadow = true;
+  scene.add(land);
 }
-{ // 바다
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), lambert(0x2a78b8));
+const seaTime = { value: 0 };
+{ // 바다 — 물결 무늬와 햇빛 반짝임
+  const mat = new THREE.MeshPhongMaterial({ color: 0x1c6fae, specular: 0x99bbcc, shininess: 90 });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.seaTime = seaTime;
+    sh.vertexShader = 'varying vec3 wp;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n wp = (modelMatrix * vec4(position,1.)).xyz;');
+    sh.fragmentShader = 'uniform float seaTime; varying vec3 wp;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+       float fade = 1. - smoothstep(300., 2600., length(vViewPosition));
+       float a = wp.x*.11 + seaTime*1.3 + sin(wp.z*.031)*2.;
+       float b = wp.z*.14 - seaTime*1.1 + sin(wp.x*.047)*2.;
+       float c = (wp.x+wp.z)*.063 + seaTime*.8;
+       vec3 wn = normalize(vec3((cos(a)+cos(c)*.6)*.09*fade, 1., (cos(b)+cos(c)*.6)*.09*fade));
+       normal = normalize((viewMatrix * vec4(wn,0.)).xyz);`);
+  };
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), mat);
   sea.rotation.x = -Math.PI / 2;
+  sea.receiveShadow = true;
   scene.add(sea);
 }
 function box(w, h, d, color, x, y, z, parent = scene) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lambert(color));
   m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
   parent.add(m);
   return m;
 }
 { // 활주로 · 관제탑 · 격납고
   box(RUN.w, .6, RUN.len, 0x3c4046, RUN.x, RUN.h + .1, RUN.z);
   for (let z = -RUN.len / 2 + 30; z < RUN.len / 2 - 20; z += 50) box(2, .1, 22, 0xffffff, 0, RUN.h + .45, z);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
+  for (let z = -RUN.len / 2; z <= RUN.len / 2; z += 31)
+    for (const x of [-RUN.w / 2 - 2, RUN.w / 2 + 2]) {
+      const l = new THREE.Mesh(new THREE.SphereGeometry(.8, 6, 4), lamp);
+      l.position.set(x, RUN.h + 1, z);
+      scene.add(l);
+    }
   box(12, 46, 12, 0xd8dde3, 80, RUN.h + 23, 120);
   box(22, 10, 22, 0x2b83d6, 80, RUN.h + 50, 120);
   for (let i = 0; i < 3; i++) box(34, 18, 40, 0xb9443a, -85, RUN.h + 9, 60 + i * 55);
@@ -192,15 +253,27 @@ function box(w, h, d, color, x, y, z, parent = scene) {
     if (y < 7 || y > 140 || (Math.abs(x) < 140 && Math.abs(z) < 440)) continue;
     trees.push([x, y, z, .7 + hash(i, 3) * .8]);
   }
-  const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(6, 18, 6), lambert(0x2f6b32), trees.length);
-  const m = new THREE.Matrix4();
-  trees.forEach(([x, y, z, s], i) => mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y + 8 * s, z)));
-  scene.add(mesh);
+  const m = new THREE.Matrix4(), tint = new THREE.Color();
+  const forest = (geo, color, list, lift) => {
+    const mesh = new THREE.InstancedMesh(geo, lambert(color), list.length);
+    list.forEach(([x, y, z, s], i) => {
+      mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y + lift * s, z));
+      mesh.setColorAt(i, tint.setScalar(.78 + hash(i, 4) * .44));
+    });
+    mesh.castShadow = true;
+    scene.add(mesh);
+  };
+  const pines = trees.filter((_, i) => i % 3), rounds = trees.filter((_, i) => !(i % 3));
+  forest(new THREE.CylinderGeometry(.9, 1.2, 8, 5), 0x6b4a2f, trees, 3);
+  forest(new THREE.ConeGeometry(6, 16, 7), 0x2f6b32, pines, 14);
+  forest(new THREE.IcosahedronGeometry(6, 0), 0x4f9438, rounds, 11);
   for (let i = 0; i < 90; i++) {
     const x = 1800 + (hash(i, 7) - .5) * 520, z = 700 + (hash(i, 8) - .5) * 520, y = ground(x, z);
     if (y < 7) continue;
     const h = 10 + hash(i, 9) * 26;
     box(16, h, 16, [0xf2e6c9, 0xd8735a, 0x6f9fd0, 0xe9e9ee][i % 4], x, y + h / 2 - 1, z);
+    box(18, 2, 18, 0x8c3b32, x, y + h, z);
+    for (let w = 5; w < h - 3; w += 7) box(16.3, 2.6, 16.3, 0x35516e, x, y + w, z);
   }
 }
 const clouds = [];
@@ -213,6 +286,7 @@ for (let i = 0; i < 70; i++) {
     s.scale.y = .55;
     g.add(s);
   }
+  g.scale.setScalar(.7 + hash(i, 14) * .8);
   g.position.set((hash(i, 11) - .5) * SIZE, 380 + hash(i, 12) * 260, (hash(i, 13) - .5) * SIZE);
   clouds.push(g);
   scene.add(g);
@@ -229,6 +303,8 @@ const rings = course.map(([x, y, z]) => {
   const pos = new THREE.Vector3(x, Math.max(y, ground(x, z) + RING_R + 25), z);
   const mesh = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 3, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
   mesh.position.copy(pos);
+  mesh.add(new THREE.Mesh(new THREE.TorusGeometry(RING_R, 7, 8, 36), new THREE.MeshBasicMaterial(
+    { color: 0xffe27a, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false })));
   scene.add(mesh);
   return { pos, mesh, normal: new THREE.Vector3() };
 });
@@ -242,30 +318,129 @@ rings.forEach((r, i) => {
 const plane = new THREE.Group();
 plane.rotation.order = 'YXZ';
 const prop = new THREE.Group();
+const gloss = c => new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: 0x666666 });
+function part(geo, color, x = 0, y = 0, z = 0, parent = plane) {
+  const m = new THREE.Mesh(geo, gloss(color));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  return m;
+}
 {
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.3, .5, 10, 10), lambert(0xf5f7fa));
-  body.rotation.x = -Math.PI / 2;                   // 굵은 쪽이 앞(-z)
-  plane.add(body);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.8, 10), lambert(0xff6b35));
-  nose.rotation.x = -Math.PI / 2; nose.position.z = -5.9;
-  plane.add(nose);
-  box(15, .25, 2.4, 0x2b83d6, 0, .2, -1, plane);    // 주날개
-  box(1.4, .3, 2.5, 0xff6b35, -7.6, .2, -1, plane);
-  box(1.4, .3, 2.5, 0xff6b35, 7.6, .2, -1, plane);
-  box(5.6, .2, 1.4, 0x2b83d6, 0, .3, 4.4, plane);   // 꼬리날개
-  box(.25, 2.6, 1.6, 0xff6b35, 0, 1.6, 4.4, plane);
-  box(1.4, .9, 2.4, 0x17324d, 0, 1.2, -1.4, plane); // 조종석
+  // 몸통: 옆선을 돌려 만든 유선형 (앞이 -z)
+  const line = [[.02, -5.6], [.9, -5.3], [1.3, -4], [1.45, -1.5], [1.2, 1.5], [.7, 3.8], [.3, 5.2], [.02, 5.4]];
+  const body = new THREE.LatheGeometry(line.map(([r, y]) => new THREE.Vector2(r, y)), 18);
+  body.rotateX(Math.PI / 2);
+  part(body, 0xf7f9fc);
+  const cowl = new THREE.CylinderGeometry(1.33, 1.05, 1.1, 18); cowl.rotateX(Math.PI / 2);
+  part(cowl, 0xff6b35, 0, 0, -4.7);
+  // 날개: 끝이 둥근 판
+  const wing = (span, root, tip, thick) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-span, -tip / 2); sh.quadraticCurveTo(0, -root * .72, span, -tip / 2);
+    sh.quadraticCurveTo(span + .9, 0, span, tip / 2); sh.lineTo(0, root / 2); sh.lineTo(-span, tip / 2);
+    sh.quadraticCurveTo(-span - .9, 0, -span, -tip / 2);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: false });
+    g.rotateX(Math.PI / 2);
+    return g;
+  };
+  part(wing(7.4, 2.8, 1.6, .28), 0x2b83d6, 0, .25, -1.1);
+  part(wing(2.8, 1.7, 1, .2), 0x2b83d6, 0, .35, 4.5);
+  for (const x of [-6.6, 6.6]) part(new THREE.BoxGeometry(1.2, .36, 1.75), 0xff6b35, x, .1, -1.1);
+  const fin = new THREE.Shape([[-1.2, 0], [1, 0], [1.3, 2.8], [.3, 2.8]].map(([a, b]) => new THREE.Vector2(a, b)));
+  const fg = new THREE.ExtrudeGeometry(fin, { depth: .24, bevelEnabled: false });
+  fg.rotateY(-Math.PI / 2);
+  part(fg, 0xff6b35, .12, .4, 4.2);
+  const glass = part(new THREE.SphereGeometry(1, 16, 10), 0x1d4a73, 0, 1.05, -1.5);
+  glass.scale.set(.85, .7, 1.7); glass.material.shininess = 200; glass.material.specular.set(0xcfe8ff);
   for (const x of [-1.8, 1.8]) {
-    box(.2, 1.4, .2, 0x444a52, x, -1.2, -1.6, plane);
-    box(.45, 1, 1, 0x1d2025, x, -1.9, -1.6, plane);
+    part(new THREE.CylinderGeometry(.1, .1, 1.6, 6), 0x444a52, x, -1.1, -1.6).rotation.z = x > 0 ? .3 : -.3;
+    part(new THREE.CylinderGeometry(.55, .55, .45, 14), 0x1d2025, x * 1.12, -1.85, -1.6).rotation.z = Math.PI / 2;
   }
-  box(5, .35, .15, 0x333333, 0, 0, 0, prop);
-  box(.35, 5, .15, 0x333333, 0, 0, 0, prop);
-  prop.position.z = -6.9;
+  part(new THREE.ConeGeometry(.55, 1.1, 14), 0x2b83d6, 0, 0, -6.1).rotation.x = -Math.PI / 2;
+  for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) {
+    const b = part(new THREE.BoxGeometry(.4, 2.6, .1), 0x333b44, -Math.sin(a) * 1.3, Math.cos(a) * 1.3, 0, prop);
+    b.rotation.z = a;
+  }
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.7, 24),
+    new THREE.MeshBasicMaterial({ color: 0xdde8f2, transparent: true, opacity: .14, side: THREE.DoubleSide, depthWrite: false }));
+  prop.add(disc);
+  prop.position.z = -5.9;
   plane.add(prop);
 }
 scene.add(plane);
 const GEAR = 2.4;                                    // 바퀴에서 몸통 중심까지
+
+// ───────── 효과: 연기 · 불꽃 · 반짝이 ─────────
+const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+const puffs = Array.from({ length: 260 }, () => {
+  const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  m.visible = false;
+  scene.add(m);
+  return { m, v: new THREE.Vector3(), life: 0, max: 1, size: 1, grow: 0, alpha: 1 };
+});
+let puffAt = 0;
+function puff(pos, color, size, life, alpha = .8, spread = 0, grow = 1.5) {
+  const p = puffs[puffAt = (puffAt + 1) % puffs.length];
+  p.m.position.copy(pos);
+  p.m.material.color.set(color);
+  p.v.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(spread);
+  Object.assign(p, { life, max: life, size, alpha, grow });
+}
+function updatePuffs(dt) {
+  for (const p of puffs) {
+    p.life -= dt;
+    p.m.visible = p.life > 0;
+    if (!p.m.visible) continue;
+    const t = p.life / p.max;
+    p.m.position.addScaledVector(p.v, dt);
+    p.m.scale.setScalar(p.size * (1 + (1 - t) * p.grow));
+    p.m.material.opacity = p.alpha * t;
+  }
+}
+
+let audio = null, muted = false;
+function initAudio() {
+  if (audio) return audio.ctx.resume();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = new AC();
+  const out = ctx.createGain(); out.connect(ctx.destination);
+  const engine = ctx.createOscillator(), low = ctx.createBiquadFilter(), eg = ctx.createGain();
+  engine.type = 'sawtooth'; low.type = 'lowpass'; low.frequency.value = 420; eg.gain.value = 0;
+  engine.connect(low).connect(eg).connect(out); engine.start();
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const wind = ctx.createBufferSource(), band = ctx.createBiquadFilter(), wg = ctx.createGain();
+  wind.buffer = buf; wind.loop = true; band.type = 'bandpass'; band.frequency.value = 700; wg.gain.value = 0;
+  wind.connect(band).connect(wg).connect(out); wind.start();
+  audio = { ctx, out, engine, low, eg, wg, buf };
+}
+function soundFrame() {
+  if (!audio) return;
+  const t = audio.ctx.currentTime, on = started && !S.dead;
+  audio.engine.frequency.setTargetAtTime(48 + S.thr * 60 + S.speed * .35, t, .08);
+  audio.low.frequency.setTargetAtTime(300 + S.thr * 500, t, .1);
+  audio.eg.gain.setTargetAtTime(on ? .05 + S.thr * .07 : 0, t, .1);
+  audio.wg.gain.setTargetAtTime(on ? Math.pow(S.speed / 130, 2) * .14 : 0, t, .15);
+  audio.out.gain.value = muted ? 0 : 1;
+}
+function chime(freqs) {
+  if (!audio || muted) return;
+  freqs.forEach((f, i) => {
+    const t = audio.ctx.currentTime + i * .09, o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .35);
+    o.connect(g).connect(audio.out); o.start(t); o.stop(t + .36);
+  });
+}
+function boom() {
+  if (!audio || muted) return;
+  const t = audio.ctx.currentTime, n = audio.ctx.createBufferSource(), f = audio.ctx.createBiquadFilter(), g = audio.ctx.createGain();
+  n.buffer = audio.buf; f.type = 'lowpass'; f.frequency.value = 500;
+  g.gain.setValueAtTime(.7, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.1);
+  n.connect(f).connect(g).connect(audio.out); n.start(t); n.stop(t + 1.2);
+}
 
 // ───────── 상태 ─────────
 const BEST_KEY = 'skyisle.best';
@@ -289,6 +464,7 @@ function reset() {
 function paintRings() {
   rings.forEach((r, i) => {
     r.mesh.material.color.set(i === S.next ? 0xff3d6e : 0xffd23f);
+    r.mesh.children[0].material.color.set(i === S.next ? 0xff3d6e : 0xffd23f);
     r.mesh.scale.setScalar(i === S.next ? 1.12 : 1);
   });
 }
@@ -297,6 +473,11 @@ function place() { plane.position.copy(S.pos); plane.rotation.set(S.pitch, S.yaw
 function crash(why) {
   S.dead = 2.2;
   plane.visible = false;
+  boom();
+  const water = why.includes('바다');
+  for (let i = 0; i < 60; i++)
+    puff(S.pos, water ? (i % 2 ? 0xffffff : 0x9fd4ff) : [0xffd23f, 0xff6b1a, 0x555555][i % 3],
+      .6 + Math.random() * 1.3, .7 + Math.random(), .95, 30, 1.2);
   say('💥 ' + why, 2.2);
 }
 
@@ -306,13 +487,14 @@ const stick = { x: 0, y: 0 };
 addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   key[e.code] = true;
+  if (e.code === 'KeyM' && !e.repeat) muted = !muted;
   if (!started && e.code === 'Enter') begin();
   if (started && e.code === 'KeyR' && !e.repeat) { plane.visible = true; reset(); }
   if (started && e.code === 'KeyC' && !e.repeat) { camMode = (camMode + 1) % 2; snapCamera = true; }
 });
 addEventListener('keyup', e => key[e.code] = false);
 addEventListener('blur', () => { for (const k in key) key[k] = false; });
-function begin() { started = true; $('start').style.display = 'none'; $('go').blur(); reset(); }
+function begin() { initAudio(); started = true; $('start').style.display = 'none'; $('go').blur(); reset(); }
 $('go').onclick = begin;
 
 if ('ontouchstart' in window) document.body.classList.add('touch');
@@ -391,6 +573,7 @@ function step(dt) {
     if (onRun && sink < 16 && S.pitch > -.25 && Math.abs(S.roll) < .35) {
       S.air = false; S.pos.y = floor; S.pitch = 0; S.roll = 0;
       S.landed = true;
+      chime([659, 784, 988]);
       say(S.done ? '🏆 완주하고 착륙 성공!' : '착륙 성공!', 4);
     } else return crash(g <= 0 ? '바다에 빠졌어요' : onRun ? '너무 세게 내렸어요' : '땅에 부딪혔어요');
   } else if (!S.air) {
@@ -415,6 +598,12 @@ function step(dt) {
       tmp.lerpVectors(prev, S.pos, a / (a - b));
       if (tmp.distanceTo(r.pos) < RING_R * 1.12) {
         r.mesh.visible = false;
+        for (let k = 0; k < 28; k++) {
+          const a = k / 28 * Math.PI * 2;
+          tmp.set(Math.cos(a) * RING_R, Math.sin(a) * RING_R, 0).applyQuaternion(r.mesh.quaternion).add(r.pos);
+          puff(tmp, k % 2 ? 0xfff2a8 : 0xff8fb0, 1.8, .9, .9, 26, .5);
+        }
+        chime(S.next === rings.length - 1 ? [523, 659, 784, 1047] : [784, 1175]);
         S.next++;
         paintRings();
         if (S.next === rings.length) {
@@ -497,8 +686,25 @@ function frame(now) {
     if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
   }
   prop.rotation.z += (4 + S.thr * 40) * dt;
+  seaTime.value += dt;
+  if (started && !S.dead) {
+    const fast = key.Space && S.thr > 0;
+    if (S.air && (fast || Math.abs(S.roll) > .5))     // 날개 끝 구름줄 · 부스터 연기
+      for (const x of [-7.8, 7.8]) puff(tmp.set(x, .1, -1).applyEuler(plane.rotation).add(S.pos), 0xffffff, .35, .9, .5);
+    if (fast) puff(tmp.set(0, 0, 5.8).applyEuler(plane.rotation).add(S.pos), 0xffa23a, .9, .35, .85, 3);
+    if (!S.air && S.speed > 20) puff(tmp.set(0, -2, 1).applyEuler(plane.rotation).add(S.pos), 0xb9b2a4, .7, .6, .35, 4);
+  }
+  updatePuffs(dt);
+  if (Math.hypot(S.pos.x - 1500, S.pos.z + 1400) < 2600 && Math.random() < dt * 7)   // 화산 연기
+    puff(tmp.set(1500 + Math.random() * 50 - 25, ground(1500, -1400) + 15, -1400 + Math.random() * 50 - 25), 0x6d6560, 14, 4, .5, 12, 3);
+  const fov = 70 + Math.max(0, S.speed - 60) * .2;
+  if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * Math.min(1, 4 * dt); camera.updateProjectionMatrix(); }
+  soundFrame();
   for (const c of clouds) { c.position.x += 4 * dt; if (c.position.x > SIZE / 2) c.position.x -= SIZE; }
   moveCamera(dt);
+  skyDome.position.copy(camera.position);
+  sun.position.copy(S.pos).addScaledVector(SUN_DIR, 900);
+  sun.target.position.copy(S.pos);
   hud();
   drawMap();
   renderer.render(scene, camera);
