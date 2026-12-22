@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>구름섬 비행 — ValueTopic</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#8fc7ee;color:#fff;font-family:system-ui,'Noto Sans KR',sans-serif;
+    touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{display:block}
+  .panel{position:fixed;background:rgba(10,20,32,.55);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.6}
+  #info{left:12px;top:12px;min-width:170px}
+  #info b{font-size:18px;font-variant-numeric:tabular-nums}
+  #map{position:fixed;right:12px;top:12px;width:160px;height:160px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
+  #msg{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:26px;font-weight:800;
+    text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none;padding:0 16px}
+  #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,18,30,.55);padding:16px;z-index:5}
+  #start .box{background:#16212f;border-radius:16px;padding:24px 28px;max-width:420px;width:100%;line-height:1.7;max-height:100%;overflow:auto}
+  h1{font-size:28px;margin-bottom:4px}
+  table{width:100%;font-size:14px;margin:12px 0;border-collapse:collapse}
+  td{padding:2px 0}td:first-child{color:#8fd0ff;width:44%}
+  button{font:inherit;font-weight:700;border:0;border-radius:10px;cursor:pointer;color:#fff;background:#2b83d6}
+  #go{width:100%;padding:12px;font-size:18px}
+  a{color:#9fb4c9;font-size:13px}
+  #touch{display:none}
+  #stick{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(10,20,32,.4);border:2px solid rgba(255,255,255,.4)}
+  #knob{position:absolute;left:40px;top:40px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.75)}
+  .tb{position:fixed;right:24px;width:74px;height:54px;background:rgba(10,20,32,.55);border:2px solid rgba(255,255,255,.4)}
+  body.touch #touch{display:block}
+  @media (max-width:600px){#map{width:110px;height:110px}}
+</style>
+</head>
+<body>
+<div class="panel" id="info">
+  속도 <b id="spd">0</b> km/h<br>
+  높이 <b id="alt">0</b> m<br>
+  엔진 <b id="thr">0</b> %<br>
+  고리 <b id="ring">0</b> · 시간 <b id="time">0.0</b><br>
+  최고 기록 <span id="best">-</span>
+</div>
+<canvas id="map" width="160" height="160"></canvas>
+<div id="msg"></div>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <button class="tb" id="tUp" style="bottom:148px">엔진 +</button>
+  <button class="tb" id="tDown" style="bottom:86px">엔진 −</button>
+  <button class="tb" id="tBoost" style="bottom:24px">부스터</button>
+</div>
+<div id="start">
+  <div class="box">
+    <h1>✈️ 구름섬 비행</h1>
+    <div>비행기 <b>바람새</b>를 타고 활주로에서 이륙해, 섬 위의 고리를 순서대로 모두 통과하세요.</div>
+    <table>
+      <tr><td>W / S</td><td>엔진 올리기 / 내리기</td></tr>
+      <tr><td>↑ / ↓</td><td>위로 / 아래로</td></tr>
+      <tr><td>← → (A D)</td><td>왼쪽 / 오른쪽</td></tr>
+      <tr><td>스페이스</td><td>부스터</td></tr>
+      <tr><td>C</td><td>시점 바꾸기</td></tr>
+      <tr><td>R</td><td>활주로에서 다시 시작</td></tr>
+    </table>
+    <div style="font-size:13px;color:#c5d3e2;margin-bottom:12px">처음에는 W를 눌러 속도를 올린 뒤, 시속 150이 넘으면 ↑를 누르면 뜹니다.</div>
+    <button id="go">이륙 준비</button>
+    <div style="margin-top:12px;text-align:center"><a href="../">게임 선택으로 돌아가기</a></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script>
+'use strict';
+if (!window.THREE) {
+  document.getElementById('go').textContent = '불러오지 못했습니다. 새로고침해 주세요';
+  throw new Error('three.js load failed');
+}
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+// ───────── 지형 ─────────
+const SIZE = 7000, SEG = 280, CELL = SIZE / SEG;
+const RUN = { x: 0, z: 0, w: 46, len: 620, h: 8 };     // 활주로는 남북(z) 방향
+
+function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
+function noise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), u = smooth(x - xi), v = smooth(z - zi);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+// [x, z, 반지름, 높이, 종류]
+const ISLES = [
+  [0, 0, 620, 34, 'home'],
+  [-1500, -1100, 700, 430, 'snow'],
+  [1500, -1400, 600, 330, 'volcano'],
+  [1800, 700, 560, 110, 'town'],
+  [-1400, 1300, 620, 180, 'forest'],
+  [200, -2400, 420, 210, 'forest'],
+  [300, 2200, 380, 70, 'forest'],
+];
+function rawHeight(x, z) {
+  let h = -30;
+  const n = noise(x / 170, z / 170) * .65 + noise(x / 55, z / 55) * .35;
+  for (const [ix, iz, r, top, kind] of ISLES) {
+    const d = Math.hypot(x - ix, z - iz) / r + (n - .5) * .35;
+    if (d >= 1) continue;
+    const t = 1 - d;
+    let y = -30 + 40 * smooth(t * 4) + top * Math.pow(t, kind === 'home' || kind === 'town' ? 1 : 1.6) * (.6 + n * .8);
+    if (kind === 'volcano' && d < .16) y -= (0.16 - d) * 900;     // 분화구
+    h = Math.max(h, y);
+  }
+  // 활주로와 그 둘레는 평평하게
+  const dx = Math.abs(x - RUN.x) - 70, dz = Math.abs(z - RUN.z) - RUN.len / 2 - 60;
+  const k = 1 - smooth(Math.max(dx, dz, 0) / 120);
+  return h + (RUN.h - h) * k;
+}
+const H = new Float32Array((SEG + 1) * (SEG + 1));
+for (let j = 0; j <= SEG; j++)
+  for (let i = 0; i <= SEG; i++) H[j * (SEG + 1) + i] = rawHeight(i * CELL - SIZE / 2, j * CELL - SIZE / 2);
+
+// 화면의 삼각형과 똑같이 높이를 읽는다
+function ground(x, z) {
+  const gx = (x + SIZE / 2) / CELL, gz = (z + SIZE / 2) / CELL;
+  if (gx < 0 || gz < 0 || gx >= SEG || gz >= SEG) return -30;
+  const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, W = SEG + 1;
+  const a = H[j * W + i], b = H[(j + 1) * W + i], c = H[(j + 1) * W + i + 1], d = H[j * W + i + 1];
+  return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+}
+
+// ───────── 화면 ─────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const SKY = 0x8fc7ee;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 900, 4600);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 1, 8000);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+scene.add(new THREE.HemisphereLight(0xdff0ff, 0x50623c, 1.9));
+const sun = new THREE.DirectionalLight(0xfff0d0, 1.8);
+sun.position.set(600, 900, 300);
+scene.add(sun);
+
+const lambert = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+
+{ // 땅
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = H[i];
+    p.setY(i, y);
+    const volcano = Math.hypot(x - 1500, z + 1400) < 430;
+    if (y < 5) c.set(0xe3d39a);
+    else if (volcano && y > 90) c.set(y > 260 && Math.hypot(x - 1500, z + 1400) < 80 ? 0xe2541f : 0x5b4a46);
+    else if (y > 270) c.set(0xf4f7fb);
+    else if (y > 140) c.set(0x87807a);
+    else c.set(noise(x / 90, z / 90) > .5 ? 0x4f9a45 : 0x62aa4d);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+}
+{ // 바다
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), lambert(0x2a78b8));
+  sea.rotation.x = -Math.PI / 2;
+  scene.add(sea);
+}
+function box(w, h, d, color, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lambert(color));
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+{ // 활주로 · 관제탑 · 격납고
+  box(RUN.w, .6, RUN.len, 0x3c4046, RUN.x, RUN.h + .1, RUN.z);
+  for (let z = -RUN.len / 2 + 30; z < RUN.len / 2 - 20; z += 50) box(2, .1, 22, 0xffffff, 0, RUN.h + .45, z);
+  box(12, 46, 12, 0xd8dde3, 80, RUN.h + 23, 120);
+  box(22, 10, 22, 0x2b83d6, 80, RUN.h + 50, 120);
+  for (let i = 0; i < 3; i++) box(34, 18, 40, 0xb9443a, -85, RUN.h + 9, 60 + i * 55);
+}
+{ // 나무와 집
+  const trees = [];
+  for (let i = 0; i < 9000 && trees.length < 2200; i++) {
+    const [ix, iz, r] = ISLES[i % ISLES.length];
+    const a = hash(i, 1) * Math.PI * 2, d = Math.sqrt(hash(i, 2)) * r;
+    const x = ix + Math.cos(a) * d, z = iz + Math.sin(a) * d, y = ground(x, z);
+    if (y < 7 || y > 140 || (Math.abs(x) < 140 && Math.abs(z) < 440)) continue;
+    trees.push([x, y, z, .7 + hash(i, 3) * .8]);
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(6, 18, 6), lambert(0x2f6b32), trees.length);
+  const m = new THREE.Matrix4();
+  trees.forEach(([x, y, z, s], i) => mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x, y + 8 * s, z)));
+  scene.add(mesh);
+  for (let i = 0; i < 90; i++) {
+    const x = 1800 + (hash(i, 7) - .5) * 520, z = 700 + (hash(i, 8) - .5) * 520, y = ground(x, z);
+    if (y < 7) continue;
+    const h = 10 + hash(i, 9) * 26;
+    box(16, h, 16, [0xf2e6c9, 0xd8735a, 0x6f9fd0, 0xe9e9ee][i % 4], x, y + h / 2 - 1, z);
+  }
+}
+const clouds = [];
+for (let i = 0; i < 70; i++) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: .85 });
+  for (let k = 0; k < 5; k++) {
+    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(26 + hash(i, k) * 26, 1), mat);
+    s.position.set((k - 2) * 34, hash(k, i) * 14, (hash(i + k, 5) - .5) * 40);
+    s.scale.y = .55;
+    g.add(s);
+  }
+  g.position.set((hash(i, 11) - .5) * SIZE, 380 + hash(i, 12) * 260, (hash(i, 13) - .5) * SIZE);
+  clouds.push(g);
+  scene.add(g);
+}
+
+// ───────── 고리 코스 ─────────
+const RING_R = 28;
+const course = [
+  [0, 90, -650], [200, 160, -1450], [200, 300, -2350], [900, 320, -1950], [1500, 380, -1400],
+  [1900, 240, -500], [1800, 120, 700], [1100, 100, 1600], [300, 130, 2200], [-600, 180, 1900],
+  [-1400, 260, 1300], [-1900, 280, 200], [-1500, 500, -1100], [-700, 300, -300], [0, 110, 700],
+];
+const rings = course.map(([x, y, z]) => {
+  const pos = new THREE.Vector3(x, Math.max(y, ground(x, z) + RING_R + 25), z);
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 3, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  return { pos, mesh, normal: new THREE.Vector3() };
+});
+rings.forEach((r, i) => {
+  const from = i ? rings[i - 1].pos : new THREE.Vector3(0, r.pos.y, 0);
+  r.normal.subVectors(r.pos, from).setY(0).normalize();
+  r.mesh.lookAt(r.pos.clone().add(r.normal));
+});
+
+// ───────── 비행기 '바람새' ─────────
+const plane = new THREE.Group();
+plane.rotation.order = 'YXZ';
+const prop = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.3, .5, 10, 10), lambert(0xf5f7fa));
+  body.rotation.x = -Math.PI / 2;                   // 굵은 쪽이 앞(-z)
+  plane.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.8, 10), lambert(0xff6b35));
+  nose.rotation.x = -Math.PI / 2; nose.position.z = -5.9;
+  plane.add(nose);
+  box(15, .25, 2.4, 0x2b83d6, 0, .2, -1, plane);    // 주날개
+  box(1.4, .3, 2.5, 0xff6b35, -7.6, .2, -1, plane);
+  box(1.4, .3, 2.5, 0xff6b35, 7.6, .2, -1, plane);
+  box(5.6, .2, 1.4, 0x2b83d6, 0, .3, 4.4, plane);   // 꼬리날개
+  box(.25, 2.6, 1.6, 0xff6b35, 0, 1.6, 4.4, plane);
+  box(1.4, .9, 2.4, 0x17324d, 0, 1.2, -1.4, plane); // 조종석
+  for (const x of [-1.8, 1.8]) {
+    box(.2, 1.4, .2, 0x444a52, x, -1.2, -1.6, plane);
+    box(.45, 1, 1, 0x1d2025, x, -1.9, -1.6, plane);
+  }
+  box(5, .35, .15, 0x333333, 0, 0, 0, prop);
+  box(.35, 5, .15, 0x333333, 0, 0, 0, prop);
+  prop.position.z = -6.9;
+  plane.add(prop);
+}
+scene.add(plane);
+const GEAR = 2.4;                                    // 바퀴에서 몸통 중심까지
+
+// ───────── 상태 ─────────
+const BEST_KEY = 'skyisle.best';
+let S, camMode = 0, started = false;
+function loadBest() { try { return +localStorage.getItem(BEST_KEY) || 0; } catch { return 0; } }
+function saveBest(t) { try { localStorage.setItem(BEST_KEY, t); } catch {} }
+function showBest() { const b = loadBest(); $('best').textContent = b ? b.toFixed(1) + '초' : '-'; }
+
+let msgT = 0;
+function say(text, sec = 3) { $('msg').textContent = text; msgT = sec; }
+
+function reset() {
+  S = { pos: new THREE.Vector3(0, RUN.h + .4 + GEAR, RUN.len / 2 - 30), yaw: 0, pitch: 0, roll: 0,
+        speed: 0, thr: 0, air: false, dead: 0, next: 0, time: 0, timing: false, done: false, landed: false };
+  rings.forEach(r => r.mesh.visible = true);
+  paintRings();
+  place();
+  snapCamera = true;
+  say('W를 눌러 엔진을 올리세요', 4);
+}
+function paintRings() {
+  rings.forEach((r, i) => {
+    r.mesh.material.color.set(i === S.next ? 0xff3d6e : 0xffd23f);
+    r.mesh.scale.setScalar(i === S.next ? 1.12 : 1);
+  });
+}
+function place() { plane.position.copy(S.pos); plane.rotation.set(S.pitch, S.yaw, S.roll); }
+
+function crash(why) {
+  S.dead = 2.2;
+  plane.visible = false;
+  say('💥 ' + why, 2.2);
+}
+
+// ───────── 입력 ─────────
+const key = {};
+const stick = { x: 0, y: 0 };
+addEventListener('keydown', e => {
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  key[e.code] = true;
+  if (!started && e.code === 'Enter') begin();
+  if (started && e.code === 'KeyR' && !e.repeat) { plane.visible = true; reset(); }
+  if (started && e.code === 'KeyC' && !e.repeat) { camMode = (camMode + 1) % 2; snapCamera = true; }
+});
+addEventListener('keyup', e => key[e.code] = false);
+addEventListener('blur', () => { for (const k in key) key[k] = false; });
+function begin() { started = true; $('start').style.display = 'none'; $('go').blur(); reset(); }
+$('go').onclick = begin;
+
+if ('ontouchstart' in window) document.body.classList.add('touch');
+{
+  const el = $('stick'), knob = $('knob');
+  let id = null;
+  const move = e => {
+    const r = el.getBoundingClientRect();
+    let x = (e.clientX - r.left - r.width / 2) / 50, y = (e.clientY - r.top - r.height / 2) / 50;
+    const l = Math.hypot(x, y);
+    if (l > 1) { x /= l; y /= l; }
+    stick.x = x; stick.y = y;
+    knob.style.transform = `translate(${x * 42}px,${y * 42}px)`;
+  };
+  const up = e => { if (e.pointerId !== id) return; id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
+  el.addEventListener('pointerdown', e => { id = e.pointerId; el.setPointerCapture(id); move(e); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  for (const [btn, code] of [['tUp', 'KeyW'], ['tDown', 'KeyS'], ['tBoost', 'Space']]) {
+    const b = $(btn);
+    b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); key[code] = true; });
+    b.addEventListener('pointerup', () => key[code] = false);
+    b.addEventListener('pointercancel', () => key[code] = false);
+  }
+}
+
+// ───────── 비행 ─────────
+const fwd = new THREE.Vector3(), prev = new THREE.Vector3(), tmp = new THREE.Vector3();
+function step(dt) {
+  if (S.dead > 0) {
+    S.dead -= dt;
+    if (S.dead <= 0) { plane.visible = true; reset(); }
+    return;
+  }
+  const turn = clamp((key.ArrowLeft || key.KeyA ? 1 : 0) - (key.ArrowRight || key.KeyD ? 1 : 0) - stick.x, -1, 1);
+  const lift = clamp((key.ArrowUp ? 1 : 0) - (key.ArrowDown ? 1 : 0) - stick.y, -1, 1);
+  S.thr = clamp(S.thr + ((key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0)) * .6 * dt, 0, 1);
+  const boost = key.Space && S.thr > 0;
+  const target = boost ? 130 : S.thr * 80;
+  S.speed += (target - S.speed) * (boost ? 1.1 : .45) * dt;
+
+  if (S.air) {
+    S.speed = clamp(S.speed - Math.sin(S.pitch) * 18 * dt, 0, 150);
+    S.roll += (turn * .95 - S.roll) * Math.min(1, 3.5 * dt);
+    if (lift) S.pitch = clamp(S.pitch + lift * 1.0 * dt, -1.1, 1.1);
+    else S.pitch += (0 - S.pitch) * Math.min(1, .8 * dt);
+    S.yaw += S.roll * .85 * dt;
+    if (S.speed < 34) {                              // 실속: 느리면 코가 떨어진다
+      S.pitch = Math.max(S.pitch - (34 - S.speed) * .05 * dt, -1.1);
+      S.pos.y -= (34 - S.speed) * .7 * dt;
+      say('속도가 너무 느려요! W', .3);
+    }
+  } else {
+    if (!S.thr) S.speed = Math.max(0, S.speed - 14 * dt);   // 엔진을 끄면 브레이크
+    S.yaw += turn * .8 * Math.min(1, S.speed / 20) * dt;
+    S.roll = 0;
+    S.pitch = lift > 0 && S.speed > 42 ? Math.min(.3, S.pitch + .7 * dt) : Math.max(0, S.pitch - dt);
+    if (S.pitch > .08 && S.speed > 42) {
+      S.air = true; S.landed = false;
+      if (!S.timing && !S.done) { S.timing = true; say('이륙! 분홍색 고리로 가세요'); }
+    }
+  }
+
+  prev.copy(S.pos);
+  fwd.set(-Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), -Math.cos(S.yaw) * Math.cos(S.pitch));
+  S.pos.addScaledVector(fwd, S.speed * dt);
+  if (S.pos.y > 900) S.pos.y = 900;
+
+  // 땅 · 바다 · 착륙
+  const g = ground(S.pos.x, S.pos.z);
+  const onRun = Math.abs(S.pos.x - RUN.x) < RUN.w / 2 && Math.abs(S.pos.z - RUN.z) < RUN.len / 2;
+  const floor = (onRun ? RUN.h + .4 : Math.max(g, 0)) + GEAR;
+  if (S.air && S.pos.y <= floor) {
+    const sink = (prev.y - S.pos.y) / dt;
+    if (onRun && sink < 16 && S.pitch > -.25 && Math.abs(S.roll) < .35) {
+      S.air = false; S.pos.y = floor; S.pitch = 0; S.roll = 0;
+      S.landed = true;
+      say(S.done ? '🏆 완주하고 착륙 성공!' : '착륙 성공!', 4);
+    } else return crash(g <= 0 ? '바다에 빠졌어요' : onRun ? '너무 세게 내렸어요' : '땅에 부딪혔어요');
+  } else if (!S.air) {
+    if (!onRun && (g <= 1 || g - (prev.y - GEAR) > 2)) return crash(g <= 1 ? '바다에 빠졌어요' : '활주로 밖에서 부딪혔어요');
+    S.pos.y = floor;
+  }
+  if (!onRun && Math.abs(S.pos.x - 80) < 12 && Math.abs(S.pos.z - 120) < 12 && S.pos.y < RUN.h + 56) return crash('관제탑에 부딪혔어요');
+  if (Math.abs(S.pos.x) > SIZE / 2 || Math.abs(S.pos.z) > SIZE / 2) {
+    S.yaw = Math.atan2(S.pos.x, S.pos.z);            // 지도 밖이면 가운데로 돌린다
+    S.pos.x = clamp(S.pos.x, -SIZE / 2, SIZE / 2);
+    S.pos.z = clamp(S.pos.z, -SIZE / 2, SIZE / 2);
+    say('바다 끝이라 돌아갑니다', 2);
+  }
+
+  // 고리 통과
+  if (S.timing) S.time += dt;
+  const r = rings[S.next];
+  if (r) {
+    const a = tmp.subVectors(prev, r.pos).dot(r.normal);
+    const b = tmp.subVectors(S.pos, r.pos).dot(r.normal);
+    if ((a < 0) !== (b < 0)) {
+      tmp.lerpVectors(prev, S.pos, a / (a - b));
+      if (tmp.distanceTo(r.pos) < RING_R * 1.12) {
+        r.mesh.visible = false;
+        S.next++;
+        paintRings();
+        if (S.next === rings.length) {
+          S.timing = false; S.done = true;
+          const best = loadBest(), record = !best || S.time < best;
+          if (record) saveBest(S.time.toFixed(2));
+          showBest();
+          say(`🏆 완주! ${S.time.toFixed(1)}초${record ? ' · 새 기록!' : ''}  이제 활주로에 착륙해 보세요`, 6);
+        } else say(`고리 ${S.next} / ${rings.length}`, 1.2);
+      }
+    }
+  }
+  place();
+}
+
+// ───────── 카메라 · 지도 ─────────
+let snapCamera = true;
+const want = new THREE.Vector3(), look = new THREE.Vector3();
+function moveCamera(dt) {
+  const cy = Math.cos(S.yaw), sy = Math.sin(S.yaw);
+  if (camMode === 0) {                               // 뒤에서 따라가기
+    want.set(S.pos.x + sy * 26, S.pos.y + 8 - Math.sin(S.pitch) * 14, S.pos.z + cy * 26);
+    want.y = Math.max(want.y, ground(want.x, want.z) + 3, 3);
+    if (snapCamera) camera.position.copy(want);
+    else camera.position.lerp(want, 1 - Math.exp(-7 * dt));
+    camera.up.set(0, 1, 0);
+    look.copy(S.pos); look.y += 3;
+    camera.lookAt(look);
+  } else {                                           // 조종석
+    camera.position.set(0, 2.4, -2.5).applyEuler(plane.rotation).add(S.pos);
+    camera.quaternion.copy(plane.quaternion);
+  }
+  snapCamera = false;
+}
+const mapG = $('map').getContext('2d');
+const base = document.createElement('canvas');
+base.width = base.height = 160;
+{
+  const g = base.getContext('2d');
+  for (let y = 0; y < 160; y += 2) for (let x = 0; x < 160; x += 2) {
+    const h = ground((x / 160 - .5) * SIZE * .9, (y / 160 - .5) * SIZE * .9);
+    g.fillStyle = h <= 0 ? '#2a6a9e' : h > 270 ? '#eef2f6' : h > 130 ? '#857d74' : '#57a04a';
+    g.fillRect(x, y, 2, 2);
+  }
+  g.fillStyle = '#222';
+  g.fillRect(79, 73, 3, 14);
+}
+function drawMap() {
+  const px = v => 80 + v / (SIZE * .9) * 160;
+  mapG.drawImage(base, 0, 0);
+  rings.forEach((r, i) => {
+    if (i < S.next) return;
+    mapG.fillStyle = i === S.next ? '#ff3d6e' : '#ffd23f';
+    mapG.beginPath();
+    mapG.arc(px(r.pos.x), px(r.pos.z), i === S.next ? 4.5 : 2, 0, 7);
+    mapG.fill();
+  });
+  mapG.save();
+  mapG.translate(px(S.pos.x), px(S.pos.z));
+  mapG.rotate(-S.yaw);
+  mapG.fillStyle = '#fff';
+  mapG.beginPath(); mapG.moveTo(0, -7); mapG.lineTo(5, 6); mapG.lineTo(-5, 6); mapG.fill();
+  mapG.restore();
+}
+function hud() {
+  $('spd').textContent = Math.round(S.speed * 3.6);
+  $('alt').textContent = Math.max(0, Math.round(S.pos.y - GEAR));
+  $('thr').textContent = Math.round(S.thr * 100);
+  const r = rings[S.next];
+  $('ring').textContent = `${S.next}/${rings.length}` + (r ? ` (${Math.round(r.pos.distanceTo(S.pos))}m, ${r.pos.y - S.pos.y > 25 ? '↑위' : S.pos.y - r.pos.y > 25 ? '↓아래' : '같은 높이'})` : ' ✔');
+  $('time').textContent = S.time.toFixed(1);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000);
+  last = now;
+  if (started) {
+    step(dt);
+    if (msgT > 0 && (msgT -= dt) <= 0) $('msg').textContent = '';
+  }
+  prop.rotation.z += (4 + S.thr * 40) * dt;
+  for (const c of clouds) { c.position.x += 4 * dt; if (c.position.x > SIZE / 2) c.position.x -= SIZE; }
+  moveCamera(dt);
+  hud();
+  drawMap();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+reset();
+$('msg').textContent = '';
+showBest();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
