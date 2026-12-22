@@ -12,7 +12,7 @@
   .panel{position:fixed;background:rgba(10,20,32,.55);border-radius:12px;padding:10px 14px;font-size:14px;line-height:1.6}
   #info{left:12px;top:12px;min-width:170px}
   #info b{font-size:18px;font-variant-numeric:tabular-nums}
-  #map{position:fixed;right:12px;top:12px;width:160px;height:160px;border-radius:50%;border:2px solid rgba(255,255,255,.6)}
+  #map{position:fixed;right:12px;top:12px;width:160px;height:160px;border-radius:16px;cursor:pointer;border:2px solid rgba(255,255,255,.6)}
   #info .row{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
   small{font-size:12px;color:#b9cde0}
   .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin:4px 0}
@@ -26,12 +26,22 @@
   #mark{position:fixed;left:0;top:0;pointer-events:none;display:none;text-align:center;font-size:13px;font-weight:700;text-shadow:0 1px 4px #000}
   #mark i{position:absolute;left:-11px;top:-11px;width:22px;height:22px;background:#ff3d6e;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
   #mark span{position:absolute;left:-40px;width:80px;top:14px}
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 8px}
+  .modes button{padding:7px 4px;background:#26374a;font-size:14px;line-height:1.35}.modes button.on{background:#2fa36b}
+  #menu{width:100%;margin-top:6px;padding:5px;font-size:12px;background:rgba(255,255,255,.16)}
+  #goal{font-size:14px;color:#ffe08a;margin-bottom:10px}
   .moods{display:flex;gap:8px;margin-bottom:12px}
   .moods button{flex:1;padding:8px;background:#26374a}.moods button.on{background:#ff6b35}
   body:not(.playing) #info,body:not(.playing) #dash,body:not(.playing) #map,body:not(.playing) #touch{display:none!important}
   .tc{display:none}body.touch .tc{display:block}body.touch .kb{display:none}
   @media (min-width:900px){#start{justify-content:flex-start!important;padding-left:6vw!important}}
   @media (max-width:600px){body.touch #dash{top:134px;left:12px;transform:none}}
+  @media (max-height:480px){
+    #start .box{padding:12px 20px!important;max-width:600px!important;line-height:1.45!important}
+    #start h1{font-size:19px}#start .modes{margin:6px 0 5px;gap:6px}#start .modes button,#start .moods button{padding:5px 4px}
+    #start #goal,#start .moods{margin-bottom:6px}#start .tc,#start .kb{margin:5px 0!important;font-size:12.5px!important}
+    #start #go{padding:8px}#start .box>div:last-child{margin-top:5px!important}
+  }
   #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 60%,rgba(5,15,30,.22))}
   #msg{position:fixed;left:0;right:0;top:22%;text-align:center;font-size:26px;font-weight:800;
     text-shadow:0 2px 8px rgba(0,0,0,.6);pointer-events:none;padding:0 16px}
@@ -39,7 +49,7 @@
   #start .box{background:rgba(18,28,41,.9);border-radius:16px;padding:24px 28px;max-width:420px;width:100%;line-height:1.7;max-height:100%;overflow:auto}
   h1{font-size:28px;margin-bottom:4px}
   table{width:100%;font-size:14px;margin:12px 0;border-collapse:collapse}
-  td{padding:2px 0}td:first-child{color:#8fd0ff;width:44%}
+  td{padding:2px 0}td:nth-child(odd){color:#8fd0ff}
   button{font:inherit;font-weight:700;border:0;border-radius:10px;cursor:pointer;color:#fff;background:#2b83d6}
   #go{width:100%;padding:12px;font-size:18px}
   a{color:#9fb4c9;font-size:13px}
@@ -57,6 +67,7 @@
   <div class="bar"><i id="prog"></i></div>
   <div class="row"><small>시간</small><b id="time">0.0</b></div>
   <div class="row"><small>최고</small><span id="best">-</span></div>
+  <button id="menu">☰ 메뉴</button>
 </div>
 <div id="dash">
   <div><small>속도 km/h</small><b id="spd">0</b></div>
@@ -76,16 +87,14 @@
 <div id="start">
   <div class="box">
     <h1>✈️ 구름섬 비행</h1>
-    <div>비행기 <b>바람새</b>를 타고 활주로에서 이륙해, 섬 위의 고리를 순서대로 모두 통과하세요.</div>
+    <div>비행기 <b>바람새</b>로 할 일을 고르세요.</div>
+    <div class="modes" id="modes"></div>
+    <div id="goal"></div>
     <div class="tc" style="font-size:14px;margin:10px 0;color:#c5d3e2">왼쪽 스틱으로 방향을 잡고, <b>엔진 +</b>를 눌러 속도를 올린 뒤 스틱을 위로 밀면 뜹니다. 지도를 누르면 시점이 바뀝니다.</div>
     <table class="kb">
-      <tr><td>W / S</td><td>엔진 올리기 / 내리기</td></tr>
-      <tr><td>↑ / ↓</td><td>위로 / 아래로</td></tr>
-      <tr><td>← → (A D)</td><td>왼쪽 / 오른쪽</td></tr>
-      <tr><td>스페이스</td><td>부스터</td></tr>
-      <tr><td>C</td><td>시점 바꾸기</td></tr>
-      <tr><td>R</td><td>활주로에서 다시 시작</td></tr>
-      <tr><td>M / T</td><td>소리 끄기 / 시간대 바꾸기</td></tr>
+      <tr><td>W / S</td><td>엔진 + / −</td><td>스페이스</td><td>부스터</td></tr>
+      <tr><td>↑ / ↓</td><td>위 / 아래</td><td>C / T</td><td>시점 / 시간대</td></tr>
+      <tr><td>← →</td><td>방향</td><td>R / Esc</td><td>다시 / 메뉴</td></tr>
     </table>
     <div class="kb" style="font-size:13px;color:#c5d3e2;margin-bottom:12px">처음에는 W를 눌러 속도를 올린 뒤, 시속 150이 넘으면 ↑를 누르면 뜹니다.</div>
     <div class="moods"><button data-mood="day">☀️ 낮</button><button data-mood="dusk">🌇 노을</button><button data-mood="night">🌙 밤</button></div>
@@ -107,7 +116,15 @@ const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 // ───────── 지형 ─────────
 const SIZE = 7000, SEG = 350, CELL = SIZE / SEG;
-const RUN = { x: 0, z: 0, w: 46, len: 620, h: 8 };     // 활주로는 남북(z) 방향
+// 활주로는 모두 남북(z) 방향. 첫 번째가 출발하는 곳
+const RUNS = [
+  { id: 'home', name: '시작 섬', x: 0, z: 0, w: 46, len: 620, h: 8, pad: 95 },
+  { id: 'city', name: '도시 공항', x: 2350, z: 2600, w: 46, len: 520, h: 11, pad: 75 },
+  { id: 'mount', name: '산 활주로', x: -2800, z: 640, w: 38, len: 360, h: 110, pad: 32 },
+  { id: 'sand', name: '모래섬', x: -2700, z: -2500, w: 40, len: 440, h: 7, pad: 30 },
+];
+const RUN = RUNS[0];
+const runAt = (x, z) => RUNS.find(r => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.len / 2);
 
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
 function noise(x, z) {
@@ -124,6 +141,9 @@ const ISLES = [
   [-1400, 1300, 620, 180, 'forest'],
   [200, -2400, 420, 210, 'forest'],
   [300, 2200, 380, 70, 'forest'],
+  [2000, 2600, 740, 16, 'city'],
+  [-2800, 250, 650, 760, 'alps'],
+  [-2700, -2500, 330, 14, 'home'],
 ];
 function rawHeight(x, z) {
   let h = -30;
@@ -132,14 +152,21 @@ function rawHeight(x, z) {
     const d = Math.hypot(x - ix, z - iz) / r + (n - .5) * .35;
     if (d >= 1) continue;
     const t = 1 - d;
-    let y = -30 + 40 * smooth(t * 4) + top * Math.pow(t, kind === 'home' || kind === 'town' ? 1 : 1.6) * (.6 + n * .8);
+    let y = -30 + 40 * smooth(t * 4) + top * Math.pow(t, kind === 'home' || kind === 'town' || kind === 'city' ? 1 : 1.6) * (.6 + n * .8);
+    if (kind === 'alps') {                            // 뾰족한 봉우리가 이어진 산맥
+      const ridge = 1 - Math.abs(2 * noise(x / 270 + 9, z / 270 + 4) - 1), sharp = 1 - Math.abs(2 * noise(x / 80, z / 80 + 7) - 1);
+      y = -30 + 40 * smooth(t * 4) + top * Math.pow(t, .9) * (.14 + .62 * Math.pow(ridge, 1.4) + .13 * sharp);
+      if (y > 300) y = 300 + (y - 300) * .62;
+    }
     if (kind === 'volcano' && d < .16) y -= (0.16 - d) * 900;     // 분화구
     h = Math.max(h, y);
   }
   // 활주로와 그 둘레는 평평하게
-  const dx = Math.abs(x - RUN.x) - 118, dz = Math.abs(z - RUN.z) - RUN.len / 2 - 60;
-  const k = 1 - smooth(Math.max(dx, dz, 0) / 120);
-  return h + (RUN.h - h) * k;
+  for (const r of RUNS) {
+    const dx = Math.abs(x - r.x) - r.w / 2 - r.pad, dz = Math.abs(z - r.z) - r.len / 2 - 60;
+    h += (r.h - h) * (1 - smooth(Math.max(dx, dz, 0) / 120));
+  }
+  return h;
 }
 const H = new Float32Array((SEG + 1) * (SEG + 1));
 for (let j = 0; j <= SEG; j++)
@@ -152,6 +179,14 @@ function ground(x, z) {
   const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, W = SEG + 1;
   const a = H[j * W + i], b = H[(j + 1) * W + i], c = H[(j + 1) * W + i + 1], d = H[j * W + i + 1];
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+}
+
+// 마을과 도시를 잇는 다리: a~b 가 다리 전체, t1 · t2 가 주탑
+const BR = { x: 1800, a: 972, t1: 1330, t2: 1790, b: 2218, h: 76, top: 185 };
+function deckY(z) {
+  const y = z < BR.t1 ? ground(BR.x, BR.a) + 1 : ground(BR.x, BR.b) + 1;
+  const k = z < BR.t1 ? smooth((z - BR.a) / (BR.t1 - BR.a)) : z > BR.t2 ? smooth((BR.b - z) / (BR.b - BR.t2)) : 1;
+  return Math.max(y + (BR.h - y) * k, ground(BR.x, z) + 1);
 }
 
 // ───────── 화면 ─────────
@@ -230,7 +265,7 @@ function patch(mat, name, uniforms, parts, head = '') {
   mat.customProgramCacheKey = () => name;
   return mat;
 }
-const TOWN = { x: 1800, z: 700, r: 275 }, VOL = { x: 1500, z: -1400 };
+const TOWN = { x: 1800, z: 700, r: 275 }, VOL = { x: 1500, z: -1400 }, CITY = { x: 1800, z: 2600, r: 390 };
 
 { // 땅 — 큰 색은 꼭짓점, 잔무늬 · 바위결 · 마을 길은 셰이더
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
@@ -260,20 +295,22 @@ const TOWN = { x: 1800, z: 700, r: 275 }, VOL = { x: 1500, z: -1400 };
       float big = vn(wp.xz * .045), mid = vn(wp.xz * .21), tiny = vn(wp.xz * 1.1);
       diffuseColor.rgb *= .74 + .26 * big + mix(.26 * mid + .22 * tiny, .24, far);
       float steep = smoothstep(.2, .42, 1. - normalize(wN).y) * smoothstep(9., 22., wp.y);
-      vec3 cliff = vec3(.25, .215, .185) * (.75 + .3 * sin(wp.y * .42 + big * 7.) + .35 * mid);
+      vec3 cliff = vec3(.25, .215, .185) * (.72 + .13 * sin(wp.y * .3 + big * 11. + vn(wp.xz * .012) * 14.) + .28 * mid + .25 * vn(vec2(wp.y * .5, big * 9.)));
       diffuseColor.rgb = mix(diffuseColor.rgb, cliff, steep * .75 * (1. - smoothstep(230., 300., wp.y)));
-      vec2 t = wp.xz - vec2(${TOWN.x}., ${TOWN.z}.);
-      vec2 g = abs(mod(t + 44., 88.) - 44.); float e = min(g.x, g.y);
-      float inTown = 1. - smoothstep(${TOWN.r - 4}., ${TOWN.r}., length(t));
-      float along = g.x < g.y ? wp.z : wp.x;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42,.41,.38), inTown * (1. - smoothstep(6., 6.5, e)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.063,.07), inTown * (1. - smoothstep(4.4, 4.8, e)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8), inTown * (1. - smoothstep(.2, .45, e)) * step(.5, fract(along / 9.)));`,
+      roads(diffuseColor.rgb, wp.xz - vec2(${TOWN.x}., ${TOWN.z}.), ${TOWN.r}.);
+      roads(diffuseColor.rgb, wp.xz - vec2(${CITY.x}., ${CITY.z}.), ${CITY.r}.);`,
     emissivemap_fragment: `
       float lv = distance(wp.xz, vec2(${VOL.x}., ${VOL.z}.));
       float crack = smoothstep(.42, .62, vn(wp.xz * .06 + time * .05) * .6 + vn(wp.xz * .17 - time * .08) * .4);
       totalEmissiveRadiance += vec3(2.4, .42, .04) * (1. - smoothstep(60., 100., lv)) * (.25 + crack);`,
-  }, 'uniform float time;\n'));
+  }, `uniform float time;
+    void roads(inout vec3 c, vec2 t, float r){
+      vec2 g = abs(mod(t + 44., 88.) - 44.); float e = min(g.x, g.y);
+      float k = 1. - smoothstep(r - 4., r, length(t)), along = g.x < g.y ? t.y : t.x;
+      c = mix(c, vec3(.42,.41,.38), k * (1. - smoothstep(6., 6.5, e)));
+      c = mix(c, vec3(.06,.063,.07), k * (1. - smoothstep(4.4, 4.8, e)));
+      c = mix(c, vec3(.8), k * (1. - smoothstep(.2, .45, e)) * step(.5, fract(along / 9.)));
+    }\n`));
   land.receiveShadow = true;
   scene.add(land);
 }
@@ -327,7 +364,7 @@ const box = (w, h, d, color, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h
 function many(geo, mat, list) {
   const im = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(), c = new THREE.Color();
   list.forEach(([x, y, z, s = 1, ry = 0, color = 0xffffff], i) => {
-    o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); o.updateMatrix();
+    o.position.set(x, y, z); o.rotation.y = ry; Array.isArray(s) ? o.scale.set(...s) : o.scale.setScalar(s); o.updateMatrix();
     im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(color));
   });
   im.castShadow = im.receiveShadow = true;
@@ -348,16 +385,18 @@ const glowMats = [];                                 // 밤에 켜지는 재질
 const spinners = [];                                 // 계속 도는 것 [물체, 축, 속도]
 
 { // 공항
-  const Y = RUN.h + .4;
-  box(RUN.w + 6, .6, RUN.len + 6, 0x6d7074, 0, RUN.h + .05, 0);
-  const tex = paint(512, 4096, g => {
-    const X = 512 / RUN.w, Z = 4096 / RUN.len;
+  for (const R of RUNS) {
+  const Y = R.h + .4;
+  box(R.w + 6, .6, R.len + 6, 0x6d7074, R.x, R.h + .05, R.z);
+  const tex = paint(512, 2048, g => {
+    g.scale(1, .5);
+    const X = 512 / R.w, Z = 4096 / R.len;
     g.fillStyle = '#3d4147'; g.fillRect(0, 0, 512, 4096);
     for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect(hash(i, 1) * 512, hash(i, 2) * 4096, 3 + hash(i, 3) * 14, 3 + hash(i, 4) * 40); }
     for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(10,10,12,.16)'; g.fillRect((hash(i, 5) > .5 ? 200 : 290) + hash(i, 6) * 24, (i % 2 ? 40 : 540) * Z + hash(i, 7) * 200, 5, 260); }
     g.fillStyle = '#f2f2ee';
     g.fillRect(8, 0, 8, 4096); g.fillRect(496, 0, 8, 4096);
-    for (let z = 70; z < RUN.len - 70; z += 30) g.fillRect(256 - X * .6, z * Z, X * 1.2, 17 * Z);
+    for (let z = 70; z < R.len - 70; z += 30) g.fillRect(256 - X * .6, z * Z, X * 1.2, 17 * Z);
     for (const flip of [0, 1]) {
       g.save();
       if (flip) { g.translate(512, 4096); g.rotate(Math.PI); }
@@ -365,19 +404,19 @@ const spinners = [];                                 // 계속 도는 것 [물�
       g.translate(256, 50 * Z); g.rotate(Math.PI); g.scale(1, .75);
       g.font = '900 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(flip ? '36' : '18', 0, 0);
       g.restore();
-      g.fillRect(110, (flip ? RUN.len - 118 : 90) * Z, 60, 28 * Z); g.fillRect(342, (flip ? RUN.len - 118 : 90) * Z, 60, 28 * Z);
+      g.fillRect(110, (flip ? R.len - 118 : 90) * Z, 60, 28 * Z); g.fillRect(342, (flip ? R.len - 118 : 90) * Z, 60, 28 * Z);
     }
   });
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(RUN.w, RUN.len), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-  strip.rotation.x = -Math.PI / 2; strip.position.y = Y + .02; strip.receiveShadow = true;
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(R.w, R.len), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  strip.rotation.x = -Math.PI / 2; strip.position.set(R.x, Y + .02, R.z); strip.receiveShadow = true;
   scene.add(strip);
-  box(44, .5, 190, 0x8b8f92, -50, RUN.h - .02, 115);  // 주기장
-
   const lampGeo = new THREE.SphereGeometry(.55, 8, 6), lamps = [], ends = [];
-  for (let z = -RUN.len / 2; z <= RUN.len / 2; z += 31) for (const x of [-24.5, 24.5]) lamps.push([x, Y + .4, z]);
-  for (let x = -22; x <= 22; x += 5.5) ends.push([x, Y + .4, -RUN.len / 2 - 2, 1, 0, 0xff4433], [x, Y + .4, RUN.len / 2 + 2, 1, 0, 0x44ff77]);
+  for (let z = -R.len / 2; z <= R.len / 2; z += 31) for (const k of [-1, 1]) lamps.push([R.x + k * (R.w / 2 + 1.5), Y + .4, R.z + z]);
+  for (let x = -R.w / 2 + 1; x < R.w / 2; x += 5.5) ends.push([R.x + x, Y + .4, R.z - R.len / 2 - 2, 1, 0, 0xff4433], [R.x + x, Y + .4, R.z + R.len / 2 + 2, 1, 0, 0x44ff77]);
   many(lampGeo, new THREE.MeshBasicMaterial({ color: 0xfff0b0 }), lamps).castShadow = false;
   many(lampGeo, new THREE.MeshBasicMaterial(), ends).castShadow = false;
+  }
+  box(44, .5, 190, 0x8b8f92, -50, RUN.h - .02, 115);  // 주기장
 
   // 격납고: 둥근 지붕 + 열린 문
   for (let i = 0; i < 3; i++) {
@@ -419,55 +458,144 @@ const spinners = [];                                 // 계속 도는 것 [물�
   }
 }
 
-{ // 마을 — 길 사이 터에 집을 세운다
-  const wall = lit => paint(256, 256, g => {
-    g.fillStyle = lit ? '#000' : '#fff'; g.fillRect(0, 0, 256, 256);
-    for (let f = 0; f < 4; f++) for (let w = 0; w < 4; w++) {
-      const x = 14 + w * 64, y = 14 + f * 64;
-      if (!lit) { g.fillStyle = '#b9b4aa'; g.fillRect(x - 4, y - 4, 44, 48); g.fillStyle = '#2d4560'; g.fillRect(x, y, 36, 38); g.fillStyle = '#6f93b5'; g.fillRect(x, y, 36, 11); g.fillStyle = '#d9d5cb'; g.fillRect(x + 16, y, 4, 38); }
-      else if (hash(f * 5 + 2, w * 3 + 1) > .4) { g.fillStyle = '#fff'; g.fillRect(x, y, 36, 38); }
-    }
-  });
-  const map = wall(false), lit = wall(true);
-  map.wrapS = map.wrapT = lit.wrapS = lit.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshLambertMaterial({ map, emissiveMap: lit, emissive: 0xffc46a, emissiveIntensity: 0 });
-  glowMats.push([mat, 1.3]);
-  const plots = { 2: [], 4: [], 7: [] }, gable = [], flat = [], unit = [], park = [];
-  const colors = [0xfbeed2, 0xe99a7c, 0xa9c6e4, 0xf6f4ee, 0xf3cf86, 0xb9d6b0];
+const park = [];
+{ // 마을과 도시 — 길 사이 터에 집을 세운다
+  const wall = (lit, glass) => {
+    const t = paint(256, 256, g => {
+      g.fillStyle = lit ? '#000' : glass ? '#b4bcc4' : '#fff'; g.fillRect(0, 0, 256, 256);
+      for (let f = 0; f < 4; f++) for (let w = 0; w < 4; w++) {
+        const x = glass ? 4 + w * 64 : 14 + w * 64, y = 14 + f * 64, W = glass ? 56 : 36;
+        if (lit) { if (hash(f * 5 + 2, w * 3 + 1) > .62) { g.fillStyle = '#fff'; g.fillRect(x, y, W, 38); } continue; }
+        if (!glass) { g.fillStyle = '#b9b4aa'; g.fillRect(x - 4, y - 4, 44, 48); }
+        g.fillStyle = glass ? '#3c566c' : '#2d4560'; g.fillRect(x, y, W, glass ? 46 : 38);
+        g.fillStyle = glass ? '#6b8aa3' : '#6f93b5'; g.fillRect(x, y, W, 11);
+        if (!glass) { g.fillStyle = '#d9d5cb'; g.fillRect(x + 16, y, 4, 38); }
+      }
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+  const emissiveMap = wall(true), night = { emissiveMap, emissive: 0xffc46a, emissiveIntensity: 0 };
+  const brick = new THREE.MeshLambertMaterial({ map: wall(false), ...night });
+  const glass = new THREE.MeshStandardMaterial({ map: wall(false, true), roughness: .18, metalness: .45, ...night });
+  glowMats.push([brick, 1.3], [glass, 1.1]);
+  const plots = {}, gable = [], flat = [], unit = [];
+  const warm = [0xfbeed2, 0xe99a7c, 0xa9c6e4, 0xf6f4ee, 0xf3cf86, 0xb9d6b0], cool = [0xffffff, 0xc4dcf2, 0xf0e2cc, 0x9db4cc, 0xbfe0d6, 0xd9b9a4, 0x8a97a8];
   let n = 0;
-  for (let cx = -4; cx < 4; cx++) for (let cz = -4; cz < 4; cz++) {
-    const mx = TOWN.x + 44 + cx * 88, mz = TOWN.z + 44 + cz * 88;
-    for (const [ox, oz] of [[-20, -20], [20, -20], [-20, 20], [20, 20]]) {
-      const x = mx + ox, z = mz + oz, y = ground(x, z), d = Math.hypot(x - TOWN.x, z - TOWN.z);
-      n++;
-      if (d > TOWN.r - 12 || y < 8) continue;
-      if (hash(n, 21) < .12) { park.push([x, y, z, .8, n]); continue; }
-      const F = d < 110 && hash(n, 22) > .35 ? 7 : hash(n, 23) > .55 ? 4 : 2, h = F * 4.4, base = y - 3;
-      plots[F].push([x, base + h / 2, z, 1, 0, colors[n % colors.length]]);
-      if (F === 2) gable.push([x, base + h + 3.4, z, 1, Math.PI / 4, [0xb5443a, 0x8c4a3a, 0x4f6b80][n % 3]]);
-      else { flat.push([x, base + h + .5, z]); unit.push([x + 3, base + h + 2, z - 2]); }
-      obstacles.push({ x, z, rx: 10, rz: 10, top: base + h + 3 });
-    }
-  }
-  for (const F of [2, 4, 7]) {
+  const build = (C, pick) => {
+    const half = Math.ceil(C.r / 88);
+    for (let cx = -half; cx < half; cx++) for (let cz = -half; cz < half; cz++)
+      for (const [ox, oz] of [[24, 24], [64, 24], [24, 64], [64, 64]]) {
+        const x = C.x + cx * 88 + ox, z = C.z + cz * 88 + oz, y = ground(x, z), d = Math.hypot(x - C.x, z - C.z);
+        n++;
+        if (d > C.r - 12 || y < 8) continue;
+        const F = pick(d);
+        if (!F) { park.push([x, y, z, .8, n]); continue; }
+        const h = F * 4.4, base = y - 3, col = F > 9 ? cool : warm;
+        (plots[F] ||= []).push([x, base + h / 2, z, 1, 0, col[n % col.length]]);
+        if (F === 2) gable.push([x, base + h + 3.4, z, 1, Math.PI / 4, [0xb5443a, 0x8c4a3a, 0x4f6b80][n % 3]]);
+        else { flat.push([x, base + h + .5, z]); unit.push([x + 3, base + h + 2, z - 2]); }
+        obstacles.push({ x, z, rx: 10, rz: 10, top: base + h + 3 });
+      }
+  };
+  build(TOWN, d => hash(n, 21) < .12 ? 0 : d < 110 && hash(n, 22) > .35 ? 7 : hash(n, 23) > .55 ? 4 : 2);
+  build(CITY, d => {
+    if (d < 40 || hash(n, 21) < .07) return 0;
+    const k = hash(n, 24);
+    return d < 150 ? (k > .6 ? 30 : k > .25 ? 22 : 15) : d < 260 ? (k > .75 ? 22 : k > .35 ? 15 : 10) : k > .7 ? 10 : k > .3 ? 7 : 4;
+  });
+  for (const F in plots) {
     const geo = new THREE.BoxGeometry(17, F * 4.4, 17), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) (i >= 8 && i < 16) ? uv.setXY(i, .01, .99) : uv.setY(i, uv.getY(i) * F / 4);
-    many(geo, mat, plots[F]);
+    many(geo, F > 9 ? glass : brick, plots[F]);
   }
   many(new THREE.ConeGeometry(14, 7, 4), lambert(0xffffff), gable);
   many(new THREE.BoxGeometry(18, 1.2, 18), lambert(0xc9c6bf), flat);
   many(new THREE.BoxGeometry(5, 3, 4), lambert(0x9aa3a8), unit);
-  window.__park = park;
+
+  // 도시 한가운데 전망탑 '구름탑'
+  const x = CITY.x + 44, z = CITY.z + 44, y = ground(x, z) - 2, g = new THREE.Group();
+  g.position.set(x, y, z);
+  mesh(new THREE.CylinderGeometry(3.5, 9, 170, 12), 0xeef1f4, 0, 85, 0, g);
+  const deck = new THREE.MeshStandardMaterial({ color: 0x23506f, roughness: .1, metalness: .6, emissive: 0x66d0ff, emissiveIntensity: 0 });
+  glowMats.push([deck, .9]);
+  mesh(new THREE.CylinderGeometry(16, 8, 9, 24), 0xe0e5ea, 0, 166, 0, g);
+  mesh(new THREE.CylinderGeometry(15, 16, 7, 24), deck, 0, 174, 0, g);
+  mesh(new THREE.CylinderGeometry(5, 15, 6, 24), 0xff6b35, 0, 180.5, 0, g);
+  mesh(new THREE.CylinderGeometry(.4, 1.6, 44, 8), 0xf5f5f5, 0, 205, 0, g);
+  scene.add(g);
+  obstacles.push({ x, z, rx: 8, rz: 8, top: y + 160 }, { x, z, rx: 16, rz: 16, bot: y + 158, top: y + 186 });
+}
+
+const BUILD = { side: THREE.DoubleSide };
+{ // 다리 — 마을에서 도시까지 이어지는 현수교
+  const zs = []; for (let z = BR.a; z <= BR.b; z += 14) zs.push(z);
+  const slab = (x, w, lo, hi, color) => {            // 옆모습을 그려 폭만큼 늘인다
+    const pts = [...zs.map(z => new THREE.Vector2(-z, deckY(z) + hi)), ...zs.slice().reverse().map(z => new THREE.Vector2(-z, deckY(z) + lo))];
+    const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: w, bevelEnabled: false });
+    geo.rotateY(Math.PI / 2);                         // 옆모습의 가로(-z)가 세계의 z 로, 깊이가 x 로 간다
+    return mesh(geo, new THREE.MeshLambertMaterial({ color, ...BUILD }), BR.x + x, 0, 0);
+  };
+  slab(-9, 18, -3.5, 0, 0x3b4046);
+  slab(-9.6, .8, -3.8, 1.6, 0xd9482f); slab(8.8, .8, -3.8, 1.6, 0xd9482f);
+  slab(-.2, .4, 0, .12, 0xf2d24a);
+  for (const z of [BR.t1, BR.t2]) {
+    for (const x of [-11, 11]) { box(4.5, BR.top + 34, 6, 0xd9482f, BR.x + x, (BR.top - 34) / 2, z); box(9, 12, 14, 0x9a9d9f, BR.x + x, 2, z); }
+    for (const y of [68, 112, 150, BR.top - 3]) box(20, 5, 4.5, 0xc23d27, BR.x, y, z);
+    obstacles.push({ x: BR.x, z, rx: 14, rz: 5, top: BR.top + 2 });
+  }
+  const mid = (BR.t1 + BR.t2) / 2, half = (BR.t2 - BR.t1) / 2;
+  const cable = z => {
+    if (z >= BR.t1 && z <= BR.t2) return 88 + (BR.top - 88) * ((z - mid) / half) ** 2;
+    const end = z < mid ? BR.a + 60 : BR.b - 60, from = z < mid ? BR.t1 : BR.t2, k = clamp((z - end) / (from - end), 0, 1);
+    return deckY(end) + 2 + (BR.top - deckY(end) - 2) * Math.pow(k, 1.35);
+  };
+  const hang = [];
+  for (const x of [-10.5, 10.5]) {
+    const pts = []; for (let z = BR.a + 60; z <= BR.b - 60; z += 10) pts.push(new THREE.Vector3(BR.x + x, cable(z), z));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, .9, 6), 0xb93a26, 0, 0, 0);
+    for (let z = BR.a + 90; z < BR.b - 80; z += 16) { const lo = deckY(z), h = cable(z) - lo; if (h > 3) hang.push([BR.x + x, lo + h / 2, z, [1, h, 1]]); }
+  }
+  many(new THREE.BoxGeometry(.35, 1, .35), lambert(0xe07a5e), hang);
+  for (const z of [1090, 1160, 1230, 1890, 1970, 2050, 2130]) { const g = Math.max(ground(BR.x, z), -20), h = deckY(z) - 3 - g; if (h > 2) box(12, h, 5, 0xa9acae, BR.x, g + h / 2, z); }
+  for (let z = BR.a; z < BR.b; z += 10) { const y = deckY(z); obstacles.push({ x: BR.x, z: z + 5, rx: 10, rz: 5.5, bot: y - 6, top: y + 4 }); }
+}
+{ // 다른 착륙지의 건물
+  const C = RUNS[1], M = RUNS[2], D = RUNS[3];
+  const pane = new THREE.MeshStandardMaterial({ color: 0x2b5a7d, roughness: .1, metalness: .5, emissive: 0xffd890, emissiveIntensity: 0 });
+  glowMats.push([pane, .8]);
+  box(26, 13, 130, 0xe9edf0, C.x + 78, C.h + 6.5, C.z); box(26.6, 6, 126, pane, C.x + 78, C.h + 7, C.z); box(34, 1.6, 138, 0x2b83d6, C.x + 76, C.h + 14, C.z);
+  box(42, .5, 170, 0x8b8f92, C.x + 44, C.h - .02, C.z);
+  mesh(new THREE.CylinderGeometry(3, 4, 34, 14), 0xe6e8ea, C.x + 80, C.h + 17, C.z - 90); mesh(new THREE.CylinderGeometry(8, 6, 6, 14), pane, C.x + 80, C.h + 37, C.z - 90);
+  obstacles.push({ x: C.x + 78, z: C.z, rx: 15, rz: 70, top: C.h + 16 }, { x: C.x + 80, z: C.z - 90, rx: 7, rz: 7, top: C.h + 41 });
+  const hut = (x, y, z, w, wall, roof) => {
+    box(w, 7, w * .8, wall, x, y + 3.5, z); box(3, 3, .4, pane, x, y + 4, z + w * .4 + .1);
+    const r = mesh(new THREE.ConeGeometry(w * .85, 7, 4), roof, x, y + 10.4, z); r.rotation.y = Math.PI / 4;
+    obstacles.push({ x, z, rx: w / 2 + 1, rz: w / 2, top: y + 13 });
+  };
+  hut(M.x - 38, M.h, M.z - 60, 15, 0x8a5a36, 0xf4f8fc); hut(M.x - 38, M.h, M.z - 25, 12, 0x9b6a42, 0xf4f8fc); hut(M.x + 40, M.h, M.z + 10, 13, 0x7d5233, 0xf4f8fc);
+  hut(D.x + 38, D.h, D.z + 20, 12, 0xf3e7c8, 0xd98c3a); hut(D.x + 38, D.h, D.z - 20, 12, 0xbfe3ea, 0xd98c3a);
+  const palms = [], leaves = [];                     // 야자수
+  for (let i = 0; i < 60; i++) {
+    const a = hash(i, 51) * 6.28, d = 60 + hash(i, 52) * 230, x = D.x + Math.cos(a) * d, z = D.z + Math.sin(a) * d, y = ground(x, z);
+    if (y < 4 || (Math.abs(x - D.x) < 32 && Math.abs(z - D.z) < 290) || (Math.abs(x - D.x - 38) < 12 && Math.abs(z - D.z) < 34)) continue;
+    palms.push([x, y + 6, z, 1, 0, 0x9a7448]);
+    for (let k = 0; k < 6; k++) leaves.push([x, y + 12.4, z, 1, k * 1.047 + i, k % 2 ? 0x3f9a45 : 0x57b14f]);
+  }
+  many(new THREE.CylinderGeometry(.45, .8, 13, 6), lambert(0xffffff), palms);
+  const lg = new THREE.ConeGeometry(1.3, 8, 4); lg.scale(1, 1, .25); lg.rotateZ(-Math.PI / 2 - .35); lg.translate(3.6, -.8, 0);
+  many(lg, lambert(0xffffff), leaves);
 }
 
 { // 나무
-  const trees = window.__park.slice();
-  delete window.__park;
-  for (let i = 0; i < 14000 && trees.length < 2600; i++) {
+  const trees = park.slice();
+  for (let i = 0; i < 24000 && trees.length < 3300; i++) {
     const [ix, iz, r] = ISLES[i % ISLES.length];
     const a = hash(i, 1) * Math.PI * 2, d = Math.sqrt(hash(i, 2)) * r;
     const x = ix + Math.cos(a) * d, z = iz + Math.sin(a) * d, y = ground(x, z);
     if (y < 8 || y > 150 || (Math.abs(x) < 140 && Math.abs(z) < 440)) continue;
+    if (RUNS.some(r => Math.abs(x - r.x) < 75 && Math.abs(z - r.z) < r.len / 2 + 160) || (Math.abs(x - RUNS[1].x - 78) < 40 && Math.abs(z - 2600) < 120)) continue;
+    if (Math.hypot(x - CITY.x, z - CITY.z) < CITY.r + 8 || (Math.abs(x - BR.x) < 18 && z > BR.a - 10 && z < BR.b + 10) || ix < -2600 && iz < -2000) continue;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.r + 8) continue;
     if (noise(x / 120 + 40, z / 120) < .3 + hash(i, 6) * .3) continue;       // 숲과 빈터를 나눈다
     trees.push([x, y, z, .55 + hash(i, 3) * .75, hash(i, 5) * 6]);
@@ -542,6 +670,28 @@ const beam = new THREE.Group();
   g.position.set(x, y, -180); scene.add(g);
   obstacles.push({ x, z: -180, rx: 5, rz: 5, top: y + 40 });
 }
+const cars = [];                                     // 길과 다리를 오가는 자동차
+for (const C of [TOWN, CITY]) for (let k = -4; k <= 4; k++) for (const alongX of [0, 1]) {
+  const half = Math.sqrt(Math.max(0, C.r ** 2 - (k * 88) ** 2)) - 10;
+  if (half < 60) continue;
+  for (let j = 0; j < (C === CITY ? 4 : 2); j++) cars.push({ alongX, line: (alongX ? C.z : C.x) + k * 88, mid: alongX ? C.x : C.z, half, p: hash(cars.length, 61) * half * 2, v: (j % 2 ? 1 : -1) * (11 + hash(cars.length, 62) * 7) });
+}
+for (let j = 0; j < 26; j++) cars.push({ bridge: 1, line: BR.x, mid: (BR.a + BR.b) / 2, half: (BR.b - BR.a) / 2 - 2, p: j * 48, v: (j % 2 ? 1 : -1) * (17 + j % 5) });
+const carMesh = many(new THREE.BoxGeometry(2.6, 2, 5.6), lambert(0xffffff), cars.map((c, i) => [0, 0, 0, 1, 0, [0xe8483f, 0xf4f4f4, 0x2b83d6, 0xffc42e, 0x333a42, 0x3fae74][i % 6]]));
+carMesh.frustumCulled = false;
+const carObj = new THREE.Object3D();
+function moveCars(dt) {
+  cars.forEach((c, i) => {
+    c.p = (c.p + c.v * dt + c.half * 2) % (c.half * 2);
+    const along = c.mid - c.half + c.p, side = (c.v > 0 ? 1 : -1) * (c.bridge ? 4.4 : 2.4);
+    const x = c.alongX ? along : c.line - side, z = c.alongX ? c.line + side : along;
+    carObj.position.set(x, (c.bridge ? deckY(z) : ground(x, z)) + 1.2, z);
+    carObj.rotation.y = c.alongX ? Math.PI / 2 : 0;
+    carObj.updateMatrix();
+    carMesh.setMatrixAt(i, carObj.matrix);
+  });
+  carMesh.instanceMatrix.needsUpdate = true;
+}
 const birds = (() => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1, -4, 1.6, .6, 0, 0, 1, 0, 0, -1, 0, 0, 1, 4, 1.6, .6], 3));
@@ -612,6 +762,7 @@ function worldFrame(dt) {
   U.time.value += dt;
   const t = U.time.value;
   updateClouds(dt);
+  moveCars(dt);
   for (const [o, axis, v] of spinners) o.rotation[axis] += v * dt;
   for (const b of boats) {
     const a = b.a + t * 7 / b.r;
@@ -673,25 +824,52 @@ function setMood(name) {
 
 // ───────── 고리 코스 ─────────
 const RING_R = 28;
-const course = [
-  [0, 90, -650], [200, 160, -1450], [200, 300, -2350], [900, 320, -1950], [1500, 380, -1400],
-  [1900, 240, -500], [1800, 120, 700], [1100, 100, 1600], [300, 130, 2200], [-600, 180, 1900],
-  [-1400, 260, 1300], [-1900, 280, 200], [-1500, 500, -1100], [-700, 300, -300], [0, 110, 700],
-];
-const rings = course.map(([x, y, z]) => {
-  const pos = new THREE.Vector3(x, Math.max(y, ground(x, z) + RING_R + 25), z);
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 3, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
-  mesh.position.copy(pos);
-  mesh.add(new THREE.Mesh(new THREE.TorusGeometry(RING_R, 7, 8, 36), new THREE.MeshBasicMaterial(
-    { color: 0xffe27a, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false })));
-  scene.add(mesh);
-  return { pos, mesh, normal: new THREE.Vector3() };
-});
-rings.forEach((r, i) => {
-  const from = i ? rings[i - 1].pos : new THREE.Vector3(0, r.pos.y, 0);
-  r.normal.subVectors(r.pos, from).setY(0).normalize();
-  r.mesh.lookAt(r.pos.clone().add(r.normal));
-});
+// rings: [x, y, z, 방향]  방향을 적으면(±1) 남북으로 지나는 고리다. land 가 있으면 마지막에 그 활주로에 내린다.
+// medal: 금 · 은 · 동 기준(초)
+const MODES = {
+  ring: { icon: '🏁', name: '고리 비행', goal: '고리 15개 통과', medal: [140, 175, 220], rings: [
+    [0, 90, -650], [200, 160, -1450], [200, 300, -2350], [900, 320, -1950], [1500, 380, -1400],
+    [1900, 240, -500], [1800, 120, 700], [1100, 100, 1600], [300, 130, 2200], [-600, 180, 1900],
+    [-1400, 260, 1300], [-1900, 280, 200], [-1500, 500, -1100], [-700, 300, -300], [0, 110, 700]] },
+  city: { icon: '🏙️', name: '도시로 가기', goal: '다리 밑을 지나 도시 공항에 착륙', medal: [45, 56, 75], land: 'city', rings: [
+    [500, 110, 300], [1150, 100, 1000], [1800, 38, 1560], [2350, 85, 1930, 1]] },
+  mount: { icon: '🏔️', name: '산 활주로', goal: '산맥 절벽 위 활주로에 착륙', medal: [48, 60, 80], land: 'mount', rings: [
+    [-800, 160, 300], [-1900, 270, 780], [-2500, 270, 1500], [-2800, 190, 1270, -1]] },
+  sand: { icon: '🏝️', name: '모래섬', goal: '섬 사이를 지나 모래섬에 착륙', medal: [50, 62, 82], land: 'sand', rings: [
+    [-900, 140, -100], [-2230, 170, -420], [-2700, 80, -1850, -1]] },
+  bridge: { icon: '🌉', name: '다리 곡예', goal: '다리 밑을 세 번, 위를 한 번', medal: [52, 66, 90], rings: [
+    [1100, 110, 1050], [1800, 38, 1430], [2130, 80, 1495, 1], [1800, 38, 1560], [1470, 80, 1625, 1], [1800, 38, 1690], [2110, 130, 1630, -1], [1800, 150, 1560]] },
+  free: { icon: '🕊️', name: '자유 비행', goal: '마음대로 날고 아무 활주로에나 착륙', rings: [] },
+};
+let mode = 'ring', rings = [];
+function buildRings() {
+  for (const r of rings) { scene.remove(r.mesh); r.mesh.traverse(o => { o.geometry.dispose(); o.material.dispose(); }); }
+  rings = MODES[mode].rings.map(([x, y, z, dir]) => {
+    const pos = new THREE.Vector3(x, Math.max(y, ground(x, z) + RING_R + 25), z);
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 3, 8, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    mesh.position.copy(pos);
+    mesh.add(new THREE.Mesh(new THREE.TorusGeometry(RING_R, 7, 8, 36), new THREE.MeshBasicMaterial(
+      { color: 0xffe27a, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false })));
+    scene.add(mesh);
+    return { pos, mesh, dir, normal: new THREE.Vector3() };
+  });
+  rings.forEach((r, i) => {
+    if (r.dir) r.normal.set(0, 0, r.dir);
+    else r.normal.subVectors(r.pos, i ? rings[i - 1].pos : new THREE.Vector3(0, r.pos.y, 0)).setY(0).normalize();
+    r.mesh.lookAt(r.pos.clone().add(r.normal));
+  });
+}
+// 내려야 할 활주로에 세우는 빛기둥
+const pillar = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 420, 20, 1, true), new THREE.MeshBasicMaterial(
+  { color: 0x59ffa0, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+scene.add(pillar);
+const landRun = () => S.next === rings.length && !S.done ? RUNS.find(r => r.id === MODES[mode].land) : null;
+const goalPos = new THREE.Vector3();
+function goal() {                                    // 지금 가야 할 곳
+  if (rings[S.next]) return rings[S.next].pos;
+  const r = landRun();
+  return r ? goalPos.set(r.x, r.h + 6, r.z) : null;
+}
 
 // ───────── 비행기 '바람새' ─────────
 const plane = new THREE.Group();
@@ -835,10 +1013,10 @@ function boom() {
 }
 
 // ───────── 상태 ─────────
-const BEST_KEY = 'skyisle.best';
+const bestKey = () => 'skyisle.best' + (mode === 'ring' ? '' : '.' + mode);
 let S, camMode = 0, started = false;
-function loadBest() { try { return +localStorage.getItem(BEST_KEY) || 0; } catch { return 0; } }
-function saveBest(t) { try { localStorage.setItem(BEST_KEY, t); } catch {} }
+function loadBest() { try { return +localStorage.getItem(bestKey()) || 0; } catch { return 0; } }
+function saveBest(t) { try { localStorage.setItem(bestKey(), t); } catch {} }
 function showBest() { const b = loadBest(); $('best').textContent = b ? b.toFixed(1) + '초' : '-'; }
 
 let msgT = 0;
@@ -847,7 +1025,7 @@ function say(text, sec = 3) { $('msg').textContent = text; msgT = sec; }
 function reset() {
   S = { pos: new THREE.Vector3(0, RUN.h + .4 + GEAR, RUN.len / 2 - 30), yaw: 0, pitch: 0, roll: 0,
         speed: 0, thr: 0, air: false, dead: 0, next: 0, time: 0, timing: false, done: false, landed: false };
-  rings.forEach(r => r.mesh.visible = true);
+  buildRings();
   paintRings();
   place();
   snapCamera = true;
@@ -862,6 +1040,15 @@ function paintRings() {
 }
 function place() { plane.position.copy(S.pos); plane.rotation.set(S.pitch, S.yaw, S.roll); }
 
+function finish() {
+  S.timing = false; S.done = true;
+  const best = loadBest(), record = !best || S.time < best, m = MODES[mode].medal;
+  if (record) saveBest(S.time.toFixed(2));
+  showBest();
+  chime([523, 659, 784, 1047]);
+  const medal = ['🥇 금메달', '🥈 은메달', '🥉 동메달'][m.findIndex(t => S.time < t)] || '🏁 완주';
+  say(`${medal}! ${S.time.toFixed(1)}초${record ? ' · 새 기록!' : ''}`, 7);
+}
 function crash(why) {
   S.dead = 2.2;
   plane.visible = false;
@@ -880,6 +1067,7 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   key[e.code] = true;
   if (started && e.code === 'KeyT' && !e.repeat) { const k = Object.keys(MOODS); setMood(k[(k.indexOf(mood) + 1) % k.length]); }
+  if (started && e.code === 'Escape') openMenu();
   if (e.code === 'KeyM' && !e.repeat) muted = !muted;
   if (!started && e.code === 'Enter') begin();
   if (started && e.code === 'KeyR' && !e.repeat) { plane.visible = true; reset(); }
@@ -890,6 +1078,28 @@ addEventListener('blur', () => { for (const k in key) key[k] = false; });
 function begin() { initAudio(); started = true; document.body.classList.add('playing'); $('start').style.display = 'none'; $('go').blur(); reset(); }
 $('go').onclick = begin;
 $('map').onclick = () => { camMode = (camMode + 1) % 2; snapCamera = true; };
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  const best = loadBest();
+  $('goal').textContent = '목표: ' + MODES[m].goal + (best ? ` (최고 ${best.toFixed(1)}초)` : '');
+  showBest();
+  reset();
+  $('msg').textContent = '';
+}
+function openMenu() {
+  started = false;
+  plane.visible = true;
+  document.body.classList.remove('playing');
+  $('start').style.display = 'flex';
+  setMode(mode);
+}
+for (const [id, m] of Object.entries(MODES)) {
+  const b = document.createElement('button');
+  b.dataset.mode = id; b.textContent = `${m.icon} ${m.name}`; b.onclick = () => setMode(id);
+  $('modes').append(b);
+}
+$('menu').onclick = () => { $('menu').blur(); openMenu(); };
 document.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => setMood(b.dataset.mood));
 
 if ('ontouchstart' in window) document.body.classList.add('touch');
@@ -950,7 +1160,7 @@ function step(dt) {
     S.pitch = lift > 0 && S.speed > 42 ? Math.min(.3, S.pitch + .7 * dt) : Math.max(0, S.pitch - dt);
     if (S.pitch > .08 && S.speed > 42) {
       S.air = true; S.landed = false;
-      if (!S.timing && !S.done) { S.timing = true; say('이륙! 분홍색 고리로 가세요'); }
+      if (!S.timing && !S.done) { S.timing = mode !== 'free'; say(mode === 'free' ? '이륙! 마음대로 날아 보세요' : '이륙! 분홍색 고리로 가세요'); }
     }
   }
 
@@ -961,26 +1171,31 @@ function step(dt) {
 
   // 땅 · 바다 · 착륙
   const g = ground(S.pos.x, S.pos.z);
-  const onRun = Math.abs(S.pos.x - RUN.x) < RUN.w / 2 && Math.abs(S.pos.z - RUN.z) < RUN.len / 2;
-  const floor = (onRun ? RUN.h + .4 : Math.max(g, 0)) + GEAR;
+  const onRun = runAt(S.pos.x, S.pos.z);
+  const floor = (onRun ? onRun.h + .4 : Math.max(g, 0)) + GEAR;
   if (S.air && S.pos.y <= floor) {
     const sink = (prev.y - S.pos.y) / dt;
     if (onRun && sink < 16 && S.pitch > -.25 && Math.abs(S.roll) < .35) {
       S.air = false; S.pos.y = floor; S.pitch = 0; S.roll = 0;
       S.landed = true;
       chime([659, 784, 988]);
-      say(S.done ? '🏆 완주하고 착륙 성공!' : '착륙 성공!', 4);
+      if (onRun === landRun()) finish();
+      else say(`${onRun.name}에 착륙 성공!`, 4);
     } else return crash(g <= 0 ? '바다에 빠졌어요' : onRun ? '너무 세게 내렸어요' : '땅에 부딪혔어요');
   } else if (!S.air) {
     if (!onRun && (g <= 1 || g - (prev.y - GEAR) > 2)) return crash(g <= 1 ? '바다에 빠졌어요' : '활주로 밖에서 부딪혔어요');
     S.pos.y = floor;
   }
-  if (obstacles.some(o => Math.abs(S.pos.x - o.x) < o.rx && Math.abs(S.pos.z - o.z) < o.rz && S.pos.y < o.top)) return crash('건물에 부딪혔어요');
+  if (obstacles.some(o => Math.abs(S.pos.x - o.x) < o.rx && Math.abs(S.pos.z - o.z) < o.rz && S.pos.y < o.top && S.pos.y > (o.bot ?? -99))) return crash('건물에 부딪혔어요');
   if (Math.abs(S.pos.x) > SIZE / 2 || Math.abs(S.pos.z) > SIZE / 2) {
     S.yaw = Math.atan2(S.pos.x, S.pos.z);            // 지도 밖이면 가운데로 돌린다
     S.pos.x = clamp(S.pos.x, -SIZE / 2, SIZE / 2);
     S.pos.z = clamp(S.pos.z, -SIZE / 2, SIZE / 2);
     say('바다 끝이라 돌아갑니다', 2);
+  }
+
+  if (S.air && (prev.x < BR.x) !== (S.pos.x < BR.x) && S.pos.z > BR.t1 && S.pos.z < BR.t2 && S.pos.y < BR.h) {
+    say('🌉 다리 밑 통과!', 2); chime([880, 1175, 1568]);
   }
 
   // 고리 통과
@@ -1002,11 +1217,8 @@ function step(dt) {
         S.next++;
         paintRings();
         if (S.next === rings.length) {
-          S.timing = false; S.done = true;
-          const best = loadBest(), record = !best || S.time < best;
-          if (record) saveBest(S.time.toFixed(2));
-          showBest();
-          say(`${S.time < 140 ? '🥇 금메달' : S.time < 175 ? '🥈 은메달' : S.time < 220 ? '🥉 동메달' : '🏁 완주'}! ${S.time.toFixed(1)}초${record ? ' · 새 기록!' : ''}  이제 활주로에 착륙해 보세요`, 6);
+          if (MODES[mode].land) say(`이제 ${landRun().name}에 착륙하세요! 초록 빛기둥이 보여요`, 5);
+          else finish();
         } else say(`고리 ${S.next} / ${rings.length}`, 1.2);
       }
     }
@@ -1048,15 +1260,18 @@ base.width = base.height = 160;
 {
   const g = base.getContext('2d');
   for (let y = 0; y < 160; y += 2) for (let x = 0; x < 160; x += 2) {
-    const h = ground((x / 160 - .5) * SIZE * .9, (y / 160 - .5) * SIZE * .9);
+    const h = ground((x / 160 - .5) * SIZE * 1.0, (y / 160 - .5) * SIZE * 1.0);
     g.fillStyle = h <= 0 ? '#2a6a9e' : h > 270 ? '#eef2f6' : h > 130 ? '#857d74' : '#57a04a';
     g.fillRect(x, y, 2, 2);
   }
-  g.fillStyle = '#222';
-  g.fillRect(79, 73, 3, 14);
+  const q = v => 80 + v / (SIZE * 1.0) * 160;
+  g.fillStyle = '#d9482f'; g.fillRect(q(BR.x) - 1, q(BR.a), 2, q(BR.b) - q(BR.a));
+  g.fillStyle = '#8d949b'; g.beginPath(); g.arc(q(CITY.x), q(CITY.z), 9, 0, 7); g.fill();
+  g.fillStyle = '#111';
+  for (const r of RUNS) g.fillRect(q(r.x) - 1.5, q(r.z) - 6, 3, 12);
 }
 function drawMap() {
-  const px = v => 80 + v / (SIZE * .9) * 160;
+  const px = v => 80 + v / (SIZE * 1.0) * 160;
   mapG.drawImage(base, 0, 0);
   rings.forEach((r, i) => {
     if (i < S.next) return;
@@ -1065,6 +1280,8 @@ function drawMap() {
     mapG.arc(px(r.pos.x), px(r.pos.z), i === S.next ? 4.5 : 2, 0, 7);
     mapG.fill();
   });
+  const lr = landRun();
+  if (lr) { mapG.fillStyle = '#59ffa0'; mapG.beginPath(); mapG.arc(px(lr.x), px(lr.z), 5, 0, 7); mapG.fill(); }
   mapG.save();
   mapG.translate(px(S.pos.x), px(S.pos.z));
   mapG.rotate(-S.yaw);
@@ -1076,21 +1293,23 @@ function hud() {
   $('spd').textContent = Math.round(S.speed * 3.6);
   $('alt').textContent = Math.max(0, Math.round(S.pos.y - GEAR));
   $('thr').textContent = Math.round(S.thr * 100);
-  $('ring').textContent = `${S.next} / ${rings.length}`;
-  $('prog').style.width = S.next / rings.length * 100 + '%';
+  $('ring').textContent = rings.length ? `${S.next} / ${rings.length}` : '-';
+  $('prog').style.width = (rings.length ? S.next / rings.length * 100 : 0) + '%';
   $('thrBar').style.width = S.thr * 100 + '%';
-  const r = rings[S.next], mk = $('mark');
-  mk.style.display = r && started && !S.dead ? 'block' : 'none';
-  if (r) {                                           // 다음 고리 방향: 화면 밖이면 가장자리 화살표
+  const target = goal(), mk = $('mark'), lr = landRun();
+  pillar.visible = !!lr;
+  if (lr) pillar.position.set(lr.x, lr.h + 210, lr.z);
+  mk.style.display = target && started && !S.dead ? 'block' : 'none';
+  if (target) {                                      // 다음 고리 방향: 화면 밖이면 가장자리 화살표
     camera.updateMatrixWorld();
-    const v = tmp.copy(r.pos).project(camera), back = v.z > 1;
+    const v = tmp.copy(target).project(camera), back = v.z > 1;
     let x = back ? -v.x : v.x, y = back ? -v.y : v.y;
     const off = back || Math.abs(x) > .86 || Math.abs(y) > .72;
     if (off) { const k = Math.max(Math.abs(x) / .86, Math.abs(y) / .72, .001); x /= k; y /= k; }
-    const d = r.pos.distanceTo(S.pos);
+    const d = target.distanceTo(S.pos);
     mk.style.transform = `translate(${(x + 1) / 2 * innerWidth}px,${(1 - y) / 2 * innerHeight - (off ? 0 : 30 + 9000 / Math.max(d, 60))}px)`;
     mk.firstChild.style.transform = `rotate(${off ? Math.atan2(x * innerWidth, y * innerHeight) : Math.PI}rad)`;
-    mk.lastChild.textContent = Math.round(d) + 'm';
+    mk.lastChild.textContent = (lr ? '착륙 ' : '') + Math.round(d) + 'm';
   }
   $('time').textContent = S.time.toFixed(1);
 }
@@ -1143,9 +1362,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-reset();
-$('msg').textContent = '';
-showBest();
+setMode('ring');
 requestAnimationFrame(frame);
 </script>
 </body>
